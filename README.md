@@ -1,6 +1,6 @@
 # Quizmaster MCP
 
-A ChatGPT widget that presents one multiple-choice question and grades the selected answer on the MCP server.
+A ChatGPT widget for short, topic-based multiple-choice quizzes. Quizmaster grades each answer on the MCP server and shows the final score in the widget.
 
 ## Run locally
 
@@ -18,12 +18,14 @@ For a containerized local run, use `docker compose up --build`. Both methods ser
 
 Run `npx @modelcontextprotocol/inspector`, select **Streamable HTTP**, and connect through the Inspector proxy to `http://127.0.0.1:8787/mcp`.
 
-1. List tools and call `show_quiz` with no arguments. It returns the question and choice IDs. Its UI metadata points to `ui://widget/quiz.html`.
-2. Call `submit_answer` with `questionId` set to `saturn-moon`. Try `choiceId` values `titan` and `europa`. The tool returns `correct: true` and `correct: false`, respectively.
-3. Call `submit_answer` with a missing `choiceId` or an unknown choice ID. The server returns an error.
+1. List tools and verify that `create_quiz` points to `ui://widget/quiz.html`.
+2. Call `create_quiz` with a `topic`, a `questionCount` between 1 and 10, and a matching `questions` array. Each question takes a `prompt`, a list of `choices`, and a zero-based `correctChoiceIndex`. The result contains the first question and an `attemptId` in `_meta`.
+3. To check grading, call `submit_quiz_answer` with that `attemptId` and the displayed `questionId` and `choiceId`. The result contains feedback and the next question or final score.
+
+The one-question demo is still available through `show_quiz` and `submit_answer`. Run `npm test` to check input validation, scoring, and independent quiz attempts.
 
 ## Verify the widget in ChatGPT
 
-Use a development connection supported by your ChatGPT workspace. OpenAI documents Secure MCP Tunnel and a reachable HTTPS `/mcp` endpoint. Add the server as a custom MCP server in ChatGPT and verify that it discovers `show_quiz`. [Connect and test your plugin](https://developers.openai.com/plugins/deploy/connect-chatgpt)
+Use a development connection supported by your ChatGPT workspace. OpenAI documents Secure MCP Tunnel and a reachable HTTPS `/mcp` endpoint. Start `./scripts/funnel.sh` alongside the server if you use Tailscale Funnel. Create or refresh the custom MCP server connection in ChatGPT so it discovers `create_quiz`. [Connect and test your plugin](https://developers.openai.com/plugins/deploy/connect-chatgpt)
 
-In a new conversation, select the plugin and ask it to show a quiz question. Check that the choices appear in the widget. Select **Europa** and click **Check answer** to see the incorrect-answer feedback. Then select **Titan** and submit again to see the correct-answer feedback.
+In a new conversation, select Quizmaster and ask **“Create a quiz with 5 questions about AWS S3.”** Answer all five in the widget, checking the feedback and that the final score matches your correct answers. ChatGPT creates the questions and answer key. Quizmaster holds an attempt in memory for up to 30 minutes, and restarting the server clears it.
