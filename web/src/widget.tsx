@@ -19,7 +19,7 @@ import {
   type QuizStart,
 } from "../../server/schemas/quiz.js";
 
-function QuestionForm({ question, checkAnswer, locked = false, correct = false, actionLabel = "Check answer" }: {
+function QuestionForm({ question, checkAnswer, locked = false, correct, actionLabel = "Check answer" }: {
   question: Question;
   checkAnswer: (choiceId: string) => Promise<string>;
   locked?: boolean;
@@ -62,8 +62,10 @@ function QuestionForm({ question, checkAnswer, locked = false, correct = false, 
                 }}
               />
               <span className="choice-text">{choice.label}</span>
-              {correct && selectedChoice === choice.id && (
-                <span className="result-pill result-correct" aria-hidden="true">Correct</span>
+              {correct !== undefined && selectedChoice === choice.id && (
+                <span className={`result-pill ${correct ? "result-correct" : "result-wrong"}`} aria-hidden="true">
+                  {correct ? "Correct" : "Incorrect"}
+                </span>
               )}
             </label>
           ))}
