@@ -276,7 +276,9 @@ function Widget() {
   if (error) return <p role="alert">{error}</p>;
   if (!app || !content) return <p role="status">Loading quiz…</p>;
 
-  const nextMode = displayMode === "fullscreen" ? "inline" : "fullscreen";
+  const isFullscreen = displayMode === "fullscreen";
+  const nextMode = isFullscreen ? "inline" : "fullscreen";
+  const viewLabel = isFullscreen ? "Exit fullscreen" : "Enter fullscreen";
   const changeView = async () => {
     setViewError("");
     setChangingView(true);
@@ -292,8 +294,19 @@ function Widget() {
   };
   const viewControl = availableDisplayModes.includes(nextMode) && (
     <div className="quiz-view-control">
-      <button type="button" className="quiz-view-button" disabled={changingView} onClick={changeView}>
-        {nextMode === "fullscreen" ? "Expand" : "Collapse"}
+      <button
+        type="button"
+        className="quiz-view-button"
+        aria-label={viewLabel}
+        title={viewLabel}
+        disabled={changingView}
+        onClick={changeView}
+      >
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d={isFullscreen
+            ? "M4 9h5V4m11 5h-5V4M4 15h5v5m11-5h-5v5"
+            : "M9 4H4v5m11-5h5v5M9 20H4v-5m11 5h5v-5"} />
+        </svg>
       </button>
       {viewError && <span className="quiz-view-error" role="status">{viewError}</span>}
     </div>

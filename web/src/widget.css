@@ -129,11 +129,14 @@ body {
 }
 
 .quiz-view-button {
-  padding: 0.25rem 0.5rem;
+  display: grid;
+  place-items: center;
+  inline-size: 2.75rem;
+  block-size: 2.75rem;
+  padding: 0;
   border-color: var(--color-border-primary, GrayText);
   background: transparent;
   color: inherit;
-  font-size: 0.875rem;
 }
 
 .quiz-view-error {
