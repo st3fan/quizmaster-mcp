@@ -1,0 +1,70 @@
+:root {
+  color-scheme: light dark;
+  color: var(--color-text-primary, CanvasText);
+  font: 1rem/1.5 var(--font-sans, system-ui, sans-serif);
+}
+
+body {
+  margin: 0;
+  padding: 0.75rem;
+}
+
+fieldset {
+  margin: 0 0 1rem;
+  padding: 0;
+  border: 0;
+  min-inline-size: 0;
+}
+
+legend {
+  padding: 0;
+  margin-bottom: 0.75rem;
+  font-size: 1.125rem;
+  font-weight: 650;
+}
+
+.choices {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.choice {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--color-border-primary, GrayText);
+  border-radius: var(--border-radius-md, 0.625rem);
+  cursor: pointer;
+}
+
+.choice:has(:checked) {
+  background: var(--color-background-secondary, ButtonFace);
+  border-color: var(--color-border-inverse, CanvasText);
+}
+
+.choice input {
+  margin: 0;
+}
+
+button {
+  padding: 0.5rem 1rem;
+  border: 1px solid transparent;
+  border-radius: var(--border-radius-md, 0.625rem);
+  background: var(--color-background-inverse, CanvasText);
+  color: var(--color-text-inverse, Canvas);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.feedback {
+  margin: 0.5rem 0 0;
+  min-height: 1.5em;
+  overflow-wrap: anywhere;
+}
