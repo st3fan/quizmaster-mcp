@@ -21,6 +21,7 @@ export const feedbackSchema = z.object({
 export type Question = z.infer<typeof questionSchema>;
 
 const questionCountSchema = z.number().int().min(1).max(10);
+const feedbackModeSchema = z.enum(["end", "immediate"]);
 
 function normalizedText(text: string) {
   return text.normalize("NFKC").toLowerCase().replace(/\s+/g, " ");
@@ -44,6 +45,8 @@ const authoredQuestionSchema = z.strictObject({
 export const createQuizSchema = z.strictObject({
   topic: z.string().trim().min(1).max(120).describe("The quiz topic requested by the user."),
   questionCount: questionCountSchema.describe("The number of questions requested by the user, from 1 to 10."),
+  feedbackMode: feedbackModeSchema.optional()
+    .describe("Defaults to end. Choose immediate when the user requests feedback after each answer."),
   questions: z.array(authoredQuestionSchema).min(1).max(10)
     .describe("The authored questions. Supply exactly questionCount distinct questions on the requested topic."),
 }).superRefine(({ questions, questionCount }, context) => {
@@ -63,19 +66,28 @@ const quizQuestionSchema = z.object({
 export const quizStartSchema = z.object({
   topic: z.string(),
   questionCount: questionCountSchema,
+  feedbackMode: feedbackModeSchema,
   current: quizQuestionSchema,
 });
 
 export const quizAttemptMetaSchema = z.object({ attemptId: z.uuid() });
 export const submitQuizAnswerSchema = submissionSchema.extend(quizAttemptMetaSchema.shape);
 
+const quizReviewAnswerSchema = z.object({
+  prompt: z.string(),
+  selectedChoice: z.string(),
+  correctChoice: z.string(),
+  correct: z.boolean(),
+});
+
 export const quizAnswerResultSchema = z.object({
-  feedback: feedbackSchema,
+  feedback: feedbackSchema.optional(),
   progression: z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("next"), next: quizQuestionSchema }),
     z.object({
       kind: z.literal("complete"),
       score: z.object({ correct: z.number().int().nonnegative(), total: questionCountSchema }),
+      review: z.array(quizReviewAnswerSchema).min(1).max(10).optional(),
     }),
   ]),
 });
@@ -84,3 +96,4 @@ export type CreateQuizInput = z.infer<typeof createQuizSchema>;
 export type QuizStart = z.infer<typeof quizStartSchema>;
 export type QuizAnswerInput = z.infer<typeof submitQuizAnswerSchema>;
 export type QuizAnswerResult = z.infer<typeof quizAnswerResultSchema>;
+export type QuizReviewAnswer = z.infer<typeof quizReviewAnswerSchema>;

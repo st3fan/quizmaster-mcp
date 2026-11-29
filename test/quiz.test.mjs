@@ -27,12 +27,13 @@ async function connect(testContext) {
   return (name, args) => client.callTool({ name, arguments: args });
 }
 
-test("grades five questions once each and returns the exact score", async (context) => {
+test("gives immediate feedback, grades once each, and returns the exact score", async (context) => {
   const call = await connect(context);
-  const created = await call("create_quiz", quiz);
+  const created = await call("create_quiz", { ...quiz, feedbackMode: "immediate" });
   assert.equal(created.isError, undefined);
   const { attemptId } = created._meta;
   assert.equal(created.structuredContent.questionCount, 5);
+  assert.equal(created.structuredContent.feedbackMode, "immediate");
   assert.equal(created.structuredContent.current.number, 1);
   assert.equal(created.structuredContent.attemptId, undefined);
   assert.equal(created.structuredContent.current.question.correctChoiceIndex, undefined);
@@ -61,6 +62,47 @@ test("grades five questions once each and returns the exact score", async (conte
   assert.deepEqual(await submit("question-5", "choice-2"), last);
 });
 
+test("defaults to revealing answer feedback only after the last question", async (context) => {
+  const call = await connect(context);
+  const created = await call("create_quiz", quiz);
+  assert.equal(created.structuredContent.feedbackMode, "end");
+  const { attemptId } = created._meta;
+  const submit = (number, choice) => call("submit_quiz_answer", {
+    attemptId, questionId: `question-${number}`, choiceId: `choice-${choice}`,
+  });
+
+  const first = await submit(1, 2);
+  assert.deepEqual(first.content, [{ type: "text", text: "Answer recorded." }]);
+  assert.deepEqual(Object.keys(first.structuredContent), ["progression"]);
+  assert.equal(first.structuredContent.progression.next.number, 2);
+  assert.deepEqual(await submit(1, 2), first);
+  assert.equal((await submit(1, 1)).isError, true);
+  assert.equal((await submit(5, 1)).isError, true);
+
+  for (const [number, choice] of [[2, 1], [3, 1], [4, 2]]) {
+    const response = await submit(number, choice);
+    assert.deepEqual(response.content, first.content);
+    assert.deepEqual(Object.keys(response.structuredContent), ["progression"]);
+    assert.deepEqual(Object.keys(response.structuredContent.progression).sort(), ["kind", "next"]);
+    assert.equal(response.structuredContent.progression.next.number, number + 1);
+    assert.deepEqual(Object.keys(response.structuredContent.progression.next.question).sort(), ["choices", "id", "prompt"]);
+  }
+
+  const final = await submit(5, 1);
+  assert.deepEqual(final.structuredContent, {
+    progression: {
+      kind: "complete",
+      score: { correct: 3, total: 5 },
+      review: quiz.questions.map(({ prompt, choices }, index) => {
+        const correct = index !== 0 && index !== 3;
+        return { prompt, selectedChoice: choices[correct ? 0 : 1], correctChoice: choices[0], correct };
+      }),
+    },
+  });
+  assert.deepEqual(await submit(5, 1), final);
+  assert.deepEqual(await submit(1, 2), first);
+});
+
 test("validates count, distinct questions, distinct choices, and the answer key", async (context) => {
   const call = await connect(context);
   const invalidQuizzes = [
@@ -70,6 +112,7 @@ test("validates count, distinct questions, distinct choices, and the answer key"
     { ...quiz, questionCount: 2, questions: [quiz.questions[0], { ...quiz.questions[0], prompt: " what  is 1 + 2? " }] },
     { ...quiz, questionCount: 1, questions: [{ ...quiz.questions[0], choices: ["3", " 3 "] }] },
     { ...quiz, questionCount: 1, questions: [{ ...quiz.questions[0], correctChoiceIndex: 2 }] },
+    { ...quiz, feedbackMode: "sometimes" },
   ];
   for (const input of invalidQuizzes) {
     assert.equal((await call("create_quiz", input)).isError, true);
@@ -83,6 +126,7 @@ test("independent attempts use their own questions and answer keys", async (cont
     call("create_quiz", {
       topic: "Space",
       questionCount: 1,
+      feedbackMode: "immediate",
       questions: [{ prompt: "Which moon orbits Saturn?", choices: ["Europa", "Titan"], correctChoiceIndex: 1 }],
     }),
   ]);
@@ -92,7 +136,7 @@ test("independent attempts use their own questions and answer keys", async (cont
     questionId: "question-1",
     choiceId: "choice-1",
   })));
-  assert.equal(one.structuredContent.feedback.correct, true);
+  assert.equal(one.structuredContent.feedback, undefined);
   assert.equal(one.structuredContent.progression.next.number, 2);
   assert.deepEqual(two.structuredContent.progression.score, { correct: 0, total: 1 });
   assert.equal(two.structuredContent.feedback.correct, false);
