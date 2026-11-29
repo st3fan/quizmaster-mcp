@@ -81,7 +81,9 @@ const quizReviewAnswerSchema = z.object({
 });
 
 export const quizAnswerResultSchema = z.object({
-  feedback: feedbackSchema.extend({ correctChoice: z.string().optional() }).optional(),
+  feedback: feedbackSchema.extend({
+    tally: z.object({ correct: z.number().int().nonnegative(), wrong: z.number().int().nonnegative() }),
+  }).optional(),
   progression: z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("next"), next: quizQuestionSchema }),
     z.object({

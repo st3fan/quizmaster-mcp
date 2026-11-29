@@ -90,21 +90,23 @@ export class QuizAttempts {
       correct,
     };
     const next = attempt.questions[index + 1];
+    const correctCount = attempt.answers.filter((answer) => answer.review.correct).length + Number(correct);
     const result: QuizAnswerResult = {
       progression: next ? {
         kind: "next",
         next: { number: index + 2, question: next.question },
       } : {
         kind: "complete",
-        score: {
-          correct: attempt.answers.filter((answer) => answer.review.correct).length + Number(correct),
-          total: attempt.questions.length,
-        },
+        score: { correct: correctCount, total: attempt.questions.length },
       },
     };
     if (attempt.feedbackMode === "immediate") {
       const message = correct ? "Correct!" : `Incorrect. The correct answer is ${review.correctChoice}.`;
-      result.feedback = { correct, message, correctChoice: review.correctChoice };
+      result.feedback = {
+        correct,
+        message,
+        tally: { correct: correctCount, wrong: index + 1 - correctCount },
+      };
     } else if (result.progression.kind === "complete") {
       result.progression.review = [...attempt.answers.map((answer) => answer.review), review];
     }

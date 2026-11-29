@@ -47,7 +47,7 @@ test("gives immediate feedback, grades once each, and returns the exact score", 
 
   const first = await submit("question-1", "choice-2");
   assert.deepEqual(first.structuredContent.feedback, {
-    correct: false, message: "Incorrect. The correct answer is 3.", correctChoice: "3",
+    correct: false, message: "Incorrect. The correct answer is 3.", tally: { correct: 0, wrong: 1 },
   });
   assert.equal(first.structuredContent.progression.next.number, 2);
   assert.equal(first.structuredContent.progression.next.question.correctChoiceIndex, undefined);
@@ -56,12 +56,15 @@ test("gives immediate feedback, grades once each, and returns the exact score", 
   for (const index of [2, 3, 4]) {
     const answer = await submit(`question-${index}`, "choice-1");
     assert.equal(answer.structuredContent.feedback.correct, true);
+    assert.deepEqual(answer.structuredContent.feedback.tally, { correct: index - 1, wrong: 1 });
     assert.equal(answer.structuredContent.progression.next.number, index + 1);
   }
   assert.equal((await submit("question-1", "choice-1")).isError, true);
   const last = await submit("question-5", "choice-2");
   assert.deepEqual(last.structuredContent.progression, { kind: "complete", score: { correct: 3, total: 5 } });
+  assert.deepEqual(last.structuredContent.feedback.tally, { correct: 3, wrong: 2 });
   assert.deepEqual(await submit("question-5", "choice-2"), last);
+  assert.deepEqual(await submit("question-1", "choice-2"), first);
 });
 
 test("defaults to revealing answer feedback only after the last question", async (context) => {

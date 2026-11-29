@@ -30,7 +30,7 @@ The one-question demo is still available through `show_quiz` and `submit_answer`
 
 Use a development connection supported by your ChatGPT workspace. OpenAI documents Secure MCP Tunnel and a reachable HTTPS `/mcp` endpoint. Start `./scripts/funnel.sh` alongside the server if you use Tailscale Funnel. Create or refresh the custom MCP server connection in ChatGPT so it discovers `create_quiz`. [Connect and test your plugin](https://developers.openai.com/plugins/deploy/connect-chatgpt)
 
-In a new conversation, select Quizmaster and ask **“Create a quiz with 5 questions about AWS S3.”** One widget shows the questions in order. Finish the quiz to see the final score and review your answers. Add **“with immediate feedback”** to the prompt to check each answer before advancing.
+In a new conversation, select Quizmaster and ask **“Create a quiz with 5 questions about AWS S3.”** One widget shows the questions in order with a progress bar and question index. Finish the quiz to see the final score and review your answers. Add **“with immediate feedback”** to check each answer before advancing and see your running correct and wrong counts.
 
 Select **Expand** to switch to fullscreen when your MCP Apps host offers it. Select **Collapse** to return to the inline view when supported.
 

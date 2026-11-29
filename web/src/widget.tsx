@@ -131,6 +131,7 @@ function TopicQuiz({ app, quiz, attemptId, viewControl }: {
 }) {
   const [current, setCurrent] = useState(quiz.current);
   const [grade, setGrade] = useState<QuizAnswerResult>();
+  const [tally, setTally] = useState({ correct: 0, wrong: 0 });
   const feedbackAtEnd = quiz.feedbackMode === "end";
 
   async function checkAnswer(choiceId: string) {
@@ -149,29 +150,33 @@ function TopicQuiz({ app, quiz, attemptId, viewControl }: {
       return "";
     }
     setGrade(answer);
-    if (answer.feedback?.correct === false) {
-      const { correctChoice, message } = answer.feedback;
-      return correctChoice === undefined ? message : `The correct answer is ${correctChoice}.`;
-    }
-    return "";
+    if (answer.feedback) setTally(answer.feedback.tally);
+    return answer.feedback?.message ?? "";
   }
 
   const progression = grade?.progression;
   const review = progression?.kind === "complete" ? progression.review : undefined;
-  const feedback = grade?.feedback;
+  const answeredQuestions = current.number - 1 + Number(grade !== undefined);
   return (
     <>
       <header className="quiz-heading">
         <div className="quiz-status-row">
           <div className="quiz-progress">
-            <p aria-live="polite">{review ? "Quiz complete" : `Question ${current.number} of ${quiz.questionCount}`}</p>
-            <span aria-live="polite" aria-atomic="true">
-              {feedback && (
-                <span className={`result-pill ${feedback.correct ? "result-correct" : "result-wrong"}`}>
-                  {feedback.correct ? "Correct" : "Wrong"}
+            <progress className="quiz-progress-bar" aria-label="Questions answered" value={answeredQuestions} max={quiz.questionCount} />
+            <p className="quiz-index" aria-live="polite">
+              <span className="visually-hidden">{review ? "Quiz complete" : `Question ${current.number} of ${quiz.questionCount}`}</span>
+              <span aria-hidden="true">{current.number} / {quiz.questionCount}</span>
+            </p>
+            {!feedbackAtEnd && (
+              <div className="quiz-tally" role="group" aria-label="Running score" aria-live="polite" aria-atomic="true">
+                <span className="result-pill result-wrong">
+                  <span aria-hidden="true">×</span> {tally.wrong}<span className="visually-hidden"> wrong</span>
                 </span>
-              )}
-            </span>
+                <span className="result-pill result-correct">
+                  <span aria-hidden="true">✓</span> {tally.correct}<span className="visually-hidden"> correct</span>
+                </span>
+              </div>
+            )}
           </div>
           {viewControl}
         </div>
