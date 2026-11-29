@@ -6,40 +6,43 @@ import {
 } from "@modelcontextprotocol/ext-apps";
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { feedbackSchema, questionSchema, type Question } from "../../server/schemas/quiz.js";
+import {
+  feedbackSchema,
+  questionSchema,
+  quizAnswerResultSchema,
+  quizAttemptMetaSchema,
+  quizStartSchema,
+  type Question,
+  type QuizAnswerResult,
+  type QuizStart,
+} from "../../server/schemas/quiz.js";
 
-function Quiz({ app, question }: { app: App; question: Question }) {
+function QuestionForm({ question, checkAnswer, locked = false }: {
+  question: Question;
+  checkAnswer: (choiceId: string) => Promise<string>;
+  locked?: boolean;
+}) {
   const [selectedChoice, setSelectedChoice] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState("");
 
   async function submitAnswer() {
-    if (!selectedChoice || submitting) return;
+    if (!selectedChoice || submitting || locked) return;
 
-    const retryMessage = "Couldn’t check your answer. Please try again.";
     setSubmitting(true);
     setMessage("");
     try {
-      const result = await app.callServerTool({
-        name: "submit_answer",
-        arguments: { questionId: question.id, choiceId: selectedChoice },
-      });
-      const feedback = feedbackSchema.safeParse(result.structuredContent);
-      if (result.isError || !feedback.success) {
-        setMessage(retryMessage);
-      } else {
-        setMessage(feedback.data.message);
-      }
+      setMessage(await checkAnswer(selectedChoice));
     } catch {
-      setMessage(retryMessage);
+      setMessage("Couldn’t check your answer. Please try again.");
     } finally {
       setSubmitting(false);
     }
   }
 
   return (
-    <main>
-      <fieldset disabled={submitting}>
+    <>
+      <fieldset disabled={submitting || locked}>
         <legend>{question.prompt}</legend>
         <div className="choices">
           {question.choices.map((choice) => (
@@ -59,17 +62,81 @@ function Quiz({ app, question }: { app: App; question: Question }) {
           ))}
         </div>
       </fieldset>
-      <button type="button" disabled={!selectedChoice || submitting} onClick={submitAnswer}>
-        {submitting ? "Checking…" : "Check answer"}
-      </button>
+      {!locked && (
+        <button type="button" disabled={!selectedChoice || submitting} onClick={submitAnswer}>
+          {submitting ? "Checking…" : "Check answer"}
+        </button>
+      )}
       <p className="feedback" role="status">{message}</p>
-    </main>
+    </>
   );
 }
 
+function DemoQuiz({ app, question }: { app: App; question: Question }) {
+  async function checkAnswer(choiceId: string) {
+    const result = await app.callServerTool({
+      name: "submit_answer",
+      arguments: { questionId: question.id, choiceId },
+    });
+    if (result.isError) throw new Error("Demo answer rejected");
+    return feedbackSchema.parse(result.structuredContent).message;
+  }
+
+  return <QuestionForm question={question} checkAnswer={checkAnswer} />;
+}
+
+function TopicQuiz({ app, quiz, attemptId }: { app: App; quiz: QuizStart; attemptId: string }) {
+  const [current, setCurrent] = useState(quiz.current);
+  const [grade, setGrade] = useState<QuizAnswerResult>();
+
+  async function checkAnswer(choiceId: string) {
+    const result = await app.callServerTool({
+      name: "submit_quiz_answer",
+      arguments: { attemptId, questionId: current.question.id, choiceId },
+    });
+    if (result.isError) {
+      const detail = result.content.find((item) => item.type === "text");
+      if (detail) return detail.text;
+      throw new Error("Quiz answer rejected");
+    }
+    const answer = quizAnswerResultSchema.parse(result.structuredContent);
+    setGrade(answer);
+    return answer.feedback.message;
+  }
+
+  const progression = grade?.progression;
+  return (
+    <>
+      <header className="quiz-heading">
+        <h2>{quiz.topic}</h2>
+        <p>Question {current.number} of {quiz.questionCount}</p>
+      </header>
+      <QuestionForm key={current.question.id} question={current.question} checkAnswer={checkAnswer} locked={!!grade} />
+      {progression?.kind === "next" && (
+        <button type="button" onClick={() => {
+          setCurrent(progression.next);
+          setGrade(undefined);
+        }}>
+          Next question
+        </button>
+      )}
+      {progression?.kind === "complete" && (
+        <section className="quiz-score" aria-live="polite">
+          <h2>Final score</h2>
+          <p>{progression.score.correct} out of {progression.score.total}</p>
+        </section>
+      )}
+    </>
+  );
+}
+
+type WidgetContent =
+  | { kind: "demo"; question: Question }
+  | { kind: "quiz"; quiz: QuizStart; attemptId: string };
+
 function Widget() {
   const [app, setApp] = useState<App>();
-  const [question, setQuestion] = useState<Question>();
+  const [content, setContent] = useState<WidgetContent>();
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -82,11 +149,25 @@ function Widget() {
 
     bridge.onhostcontextchanged = applyHostContext;
     bridge.ontoolresult = (result) => {
-      const parsed = questionSchema.safeParse(result.structuredContent);
-      if (result.isError || !parsed.success) {
+      if (result.isError) {
         setError("Couldn’t load the quiz question.");
+        return;
+      }
+
+      const quiz = quizStartSchema.safeParse(result.structuredContent);
+      const attempt = quizAttemptMetaSchema.safeParse(result._meta);
+      if (quiz.success && attempt.success) {
+        setContent({ kind: "quiz", quiz: quiz.data, attemptId: attempt.data.attemptId });
+        setError("");
+        return;
+      }
+
+      const question = questionSchema.safeParse(result.structuredContent);
+      if (question.success) {
+        setContent({ kind: "demo", question: question.data });
+        setError("");
       } else {
-        setQuestion(parsed.data);
+        setError("Couldn’t load the quiz question.");
       }
     };
 
@@ -99,9 +180,17 @@ function Widget() {
   }, []);
 
   if (error) return <p role="alert">{error}</p>;
-  if (!app || !question) return <p role="status">Loading quiz…</p>;
+  if (!app || !content) return <p role="status">Loading quiz…</p>;
 
-  return <Quiz app={app} question={question} />;
+  return (
+    <main>
+      {content.kind === "quiz" ? (
+        <TopicQuiz key={content.attemptId} app={app} quiz={content.quiz} attemptId={content.attemptId} />
+      ) : (
+        <DemoQuiz key={content.question.id} app={app} question={content.question} />
+      )}
+    </main>
+  );
 }
 
 const root = document.getElementById("root");

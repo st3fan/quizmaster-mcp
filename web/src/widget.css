@@ -9,6 +9,28 @@ body {
   padding: 0.75rem;
 }
 
+.quiz-heading {
+  margin-bottom: 1rem;
+}
+
+.quiz-heading h2,
+.quiz-score h2 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.quiz-heading p,
+.quiz-score p {
+  margin: 0.25rem 0 0;
+}
+
+.quiz-score {
+  margin-top: 1rem;
+  padding: 0.75rem;
+  border-radius: var(--border-radius-md, 0.625rem);
+  background: var(--color-background-secondary, ButtonFace);
+}
+
 fieldset {
   margin: 0 0 1rem;
   padding: 0;
@@ -21,6 +43,7 @@ legend {
   margin-bottom: 0.75rem;
   font-size: 1.125rem;
   font-weight: 650;
+  overflow-wrap: anywhere;
 }
 
 .choices {
@@ -36,6 +59,7 @@ legend {
   border: 1px solid var(--color-border-primary, GrayText);
   border-radius: var(--border-radius-md, 0.625rem);
   cursor: pointer;
+  overflow-wrap: anywhere;
 }
 
 .choice:has(:checked) {

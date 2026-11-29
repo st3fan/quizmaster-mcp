@@ -9,7 +9,8 @@
   },
   "scripts": {
     "build": "npm run build --workspace web && tsc -p tsconfig.json",
-    "start": "node dist/server/index.js"
+    "start": "node dist/server/index.js",
+    "test": "npm run build && node --test"
   },
   "dependencies": {
     "@modelcontextprotocol/ext-apps": "^1.7.5",

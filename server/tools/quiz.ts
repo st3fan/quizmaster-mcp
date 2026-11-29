@@ -1,6 +1,17 @@
 import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { feedbackSchema, questionSchema, submissionSchema, type Question } from "../schemas/quiz.js";
+import { z } from "zod";
+import {
+  createQuizSchema,
+  feedbackSchema,
+  questionSchema,
+  quizAnswerResultSchema,
+  quizStartSchema,
+  submissionSchema,
+  submitQuizAnswerSchema,
+  type Question,
+} from "../schemas/quiz.js";
+import { QuizAttempts } from "../services/quiz-attempts.js";
 
 const question: Question = {
   id: "saturn-moon",
@@ -13,13 +24,15 @@ const question: Question = {
   ],
 };
 const correctChoiceId = "titan";
+const attempts = new QuizAttempts();
 
 export function registerQuizTools(server: McpServer, widgetUri: string) {
   const annotations = { readOnlyHint: true, openWorldHint: false };
 
   registerAppTool(server, "show_quiz", {
-    title: "Show a quiz question",
-    description: "Opens an interactive multiple-choice quiz question for the user to answer.",
+    title: "Show the Saturn demo question",
+    description: "Opens the fixed, single-question Saturn demo when the user asks for a demo. For a quiz on a requested topic or with a requested number of questions, use create_quiz.",
+    inputSchema: z.strictObject({}, { error: "The Saturn demo takes no arguments. Use create_quiz for a topic-based quiz." }),
     outputSchema: questionSchema,
     annotations,
     _meta: { ui: { resourceUri: widgetUri } },
@@ -52,6 +65,39 @@ export function registerQuizTools(server: McpServer, widgetUri: string) {
     return {
       content: [{ type: "text", text: message }],
       structuredContent: { correct, message },
+    };
+  });
+
+  const attemptAnnotations = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
+
+  registerAppTool(server, "create_quiz", {
+    title: "Create a topic-based quiz",
+    description: "When the user asks for a quiz on a topic, generate distinct multiple-choice questions and their answer key as arguments. Match the requested topic and question count. Opens the quiz widget so the user can answer in chat.",
+    inputSchema: createQuizSchema,
+    outputSchema: quizStartSchema,
+    annotations: { ...attemptAnnotations, idempotentHint: false },
+    _meta: { ui: { resourceUri: widgetUri } },
+  }, async (input) => {
+    const { attemptId, start } = attempts.create(input);
+    return {
+      content: [{ type: "text", text: `Created a quiz on ${start.topic} with ${start.questionCount} ${start.questionCount === 1 ? "question" : "questions"}.` }],
+      structuredContent: start,
+      _meta: { attemptId },
+    };
+  });
+
+  registerAppTool(server, "submit_quiz_answer", {
+    title: "Score a quiz answer",
+    description: "Records and grades one answer in the active quiz, then returns feedback and the next question or final score.",
+    inputSchema: submitQuizAnswerSchema,
+    outputSchema: quizAnswerResultSchema,
+    annotations: { ...attemptAnnotations, idempotentHint: true },
+    _meta: { ui: { resourceUri: widgetUri, visibility: ["app"] } },
+  }, async (input) => {
+    const result = attempts.submit(input);
+    return {
+      content: [{ type: "text", text: result.feedback.message }],
+      structuredContent: result,
     };
   });
 }

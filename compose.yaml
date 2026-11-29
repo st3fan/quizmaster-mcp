@@ -1,5 +1,7 @@
 services:
   quizmaster:
     build: .
+    environment:
+      LOG_MCP_REQUESTS: "${LOG_MCP_REQUESTS:-1}"
     ports:
       - "127.0.0.1:8787:8787"

@@ -35,11 +35,27 @@ function createQuizServer() {
 
 const host = process.env.HOST ?? "127.0.0.1";
 const port = Number(process.env.PORT ?? 8787);
+const logRequests = (process.env.LOG_MCP_REQUESTS ?? (process.env.NODE_ENV === "production" ? "0" : "1")) === "1";
 
 const httpServer = createServer(async (request, response) => {
   if (request.url?.split("?", 1)[0] !== "/mcp") {
     response.writeHead(404).end();
     return;
+  }
+
+  const messages: { method: string; tool?: string }[] | undefined = logRequests ? [] : undefined;
+  if (messages) {
+    const startedAt = performance.now();
+    response.once("close", () => {
+      console.info("MCP request", JSON.stringify({
+        http: request.method,
+        path: "/mcp",
+        status: response.headersSent ? response.statusCode : undefined,
+        durationMs: Math.round(performance.now() - startedAt),
+        aborted: !response.writableFinished,
+        messages,
+      }));
+    });
   }
 
   // MCP clients and host proxies connect server-to-server. The widget uses the host bridge.
@@ -60,6 +76,19 @@ const httpServer = createServer(async (request, response) => {
 
   try {
     await server.connect(transport);
+    if (messages) {
+      const handleMessage = transport.onmessage;
+      transport.onmessage = (message, extra) => {
+        if ("method" in message) {
+          const toolName = message.method === "tools/call" ? message.params?.name : undefined;
+          messages.push({
+            method: message.method.slice(0, 120),
+            tool: typeof toolName === "string" ? toolName.slice(0, 120) : undefined,
+          });
+        }
+        handleMessage?.(message, extra);
+      };
+    }
     await transport.handleRequest(request, response);
   } catch (error) {
     console.error("MCP request failed", error);
