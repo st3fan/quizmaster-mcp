@@ -14,13 +14,15 @@ import {
   quizStartSchema,
   type Question,
   type QuizAnswerResult,
+  type QuizReviewAnswer,
   type QuizStart,
 } from "../../server/schemas/quiz.js";
 
-function QuestionForm({ question, checkAnswer, locked = false }: {
+function QuestionForm({ question, checkAnswer, locked = false, actionLabel = "Check answer" }: {
   question: Question;
   checkAnswer: (choiceId: string) => Promise<string>;
   locked?: boolean;
+  actionLabel?: string;
 }) {
   const [selectedChoice, setSelectedChoice] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -64,7 +66,7 @@ function QuestionForm({ question, checkAnswer, locked = false }: {
       </fieldset>
       {!locked && (
         <button type="button" disabled={!selectedChoice || submitting} onClick={submitAnswer}>
-          {submitting ? "Checking…" : "Check answer"}
+          {submitting ? "Submitting…" : actionLabel}
         </button>
       )}
       <p className="feedback" role="status">{message}</p>
@@ -85,9 +87,45 @@ function DemoQuiz({ app, question }: { app: App; question: Question }) {
   return <QuestionForm question={question} checkAnswer={checkAnswer} />;
 }
 
+function QuizReview({ answers }: { answers: QuizReviewAnswer[] }) {
+  const [index, setIndex] = useState(0);
+  const answer = answers[index];
+
+  return (
+    <section className="quiz-review" aria-label="Answer review">
+      <div aria-live="polite">
+        <h2>Review question {index + 1} of {answers.length}</h2>
+        <p>{answer.prompt}</p>
+        <p><strong>{answer.correct ? "Correct" : "Incorrect"}</strong></p>
+        <dl>
+          <dt>Your answer</dt>
+          <dd>{answer.selectedChoice}</dd>
+          {!answer.correct && (
+            <>
+              <dt>Correct answer</dt>
+              <dd>{answer.correctChoice}</dd>
+            </>
+          )}
+        </dl>
+      </div>
+      {answers.length > 1 && (
+        <div className="review-controls">
+          <button type="button" disabled={index === 0} onClick={() => setIndex(index - 1)}>
+            Previous answer
+          </button>
+          <button type="button" disabled={index === answers.length - 1} onClick={() => setIndex(index + 1)}>
+            Next answer
+          </button>
+        </div>
+      )}
+    </section>
+  );
+}
+
 function TopicQuiz({ app, quiz, attemptId }: { app: App; quiz: QuizStart; attemptId: string }) {
   const [current, setCurrent] = useState(quiz.current);
   const [grade, setGrade] = useState<QuizAnswerResult>();
+  const feedbackAtEnd = quiz.feedbackMode === "end";
 
   async function checkAnswer(choiceId: string) {
     const result = await app.callServerTool({
@@ -100,18 +138,31 @@ function TopicQuiz({ app, quiz, attemptId }: { app: App; quiz: QuizStart; attemp
       throw new Error("Quiz answer rejected");
     }
     const answer = quizAnswerResultSchema.parse(result.structuredContent);
+    if (feedbackAtEnd && answer.progression.kind === "next") {
+      setCurrent(answer.progression.next);
+      return "";
+    }
     setGrade(answer);
-    return answer.feedback.message;
+    return answer.feedback?.message ?? "";
   }
 
   const progression = grade?.progression;
+  const review = progression?.kind === "complete" ? progression.review : undefined;
   return (
     <>
       <header className="quiz-heading">
+        <p aria-live="polite">{review ? "Quiz complete" : `Question ${current.number} of ${quiz.questionCount}`}</p>
         <h2>{quiz.topic}</h2>
-        <p>Question {current.number} of {quiz.questionCount}</p>
       </header>
-      <QuestionForm key={current.question.id} question={current.question} checkAnswer={checkAnswer} locked={!!grade} />
+      {!review && (
+        <QuestionForm
+          key={current.question.id}
+          question={current.question}
+          checkAnswer={checkAnswer}
+          locked={!!grade}
+          actionLabel={feedbackAtEnd ? "Submit answer" : "Check answer"}
+        />
+      )}
       {progression?.kind === "next" && (
         <button type="button" onClick={() => {
           setCurrent(progression.next);
@@ -126,6 +177,7 @@ function TopicQuiz({ app, quiz, attemptId }: { app: App; quiz: QuizStart; attemp
           <p>{progression.score.correct} out of {progression.score.total}</p>
         </section>
       )}
+      {review && <QuizReview answers={review} />}
     </>
   );
 }

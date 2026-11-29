@@ -72,7 +72,7 @@ export function registerQuizTools(server: McpServer, widgetUri: string) {
 
   registerAppTool(server, "create_quiz", {
     title: "Create a topic-based quiz",
-    description: "When the user asks for a quiz on a topic, generate distinct multiple-choice questions and their answer key as arguments. Match the requested topic and question count. Opens the quiz widget so the user can answer in chat.",
+    description: "When the user asks for a quiz on a topic, generate distinct multiple-choice questions and their answer key as arguments. Match the requested topic, question count, and feedback timing. Create the entire quiz in one call and present the questions through the resulting interactive widget.",
     inputSchema: createQuizSchema,
     outputSchema: quizStartSchema,
     annotations: { ...attemptAnnotations, idempotentHint: false },
@@ -88,15 +88,16 @@ export function registerQuizTools(server: McpServer, widgetUri: string) {
 
   registerAppTool(server, "submit_quiz_answer", {
     title: "Score a quiz answer",
-    description: "Records and grades one answer in the active quiz, then returns feedback and the next question or final score.",
+    description: "Records one answer and returns the next question or final score. Grading details follow the quiz's feedback mode.",
     inputSchema: submitQuizAnswerSchema,
     outputSchema: quizAnswerResultSchema,
     annotations: { ...attemptAnnotations, idempotentHint: true },
     _meta: { ui: { resourceUri: widgetUri, visibility: ["app"] } },
   }, async (input) => {
     const result = attempts.submit(input);
+    const message = result.feedback?.message ?? (result.progression.kind === "complete" ? "Quiz complete." : "Answer recorded.");
     return {
-      content: [{ type: "text", text: result.feedback.message }],
+      content: [{ type: "text", text: message }],
       structuredContent: result,
     };
   });

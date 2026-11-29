@@ -11,15 +11,21 @@ body {
 
 .quiz-heading {
   margin-bottom: 1rem;
+  text-align: left;
 }
 
 .quiz-heading h2,
-.quiz-score h2 {
+.quiz-score h2,
+.quiz-review h2 {
   margin: 0;
   font-size: 1.25rem;
+  overflow-wrap: anywhere;
 }
 
-.quiz-heading p,
+.quiz-heading p {
+  margin: 0 0 0.25rem;
+}
+
 .quiz-score p {
   margin: 0.25rem 0 0;
 }
@@ -29,6 +35,25 @@ body {
   padding: 0.75rem;
   border-radius: var(--border-radius-md, 0.625rem);
   background: var(--color-background-secondary, ButtonFace);
+}
+
+.quiz-review {
+  margin-top: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.quiz-review dt {
+  font-weight: 600;
+}
+
+.quiz-review dd {
+  margin: 0 0 0.5rem;
+}
+
+.review-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
 }
 
 fieldset {

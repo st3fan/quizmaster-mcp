@@ -1,5 +1,12 @@
 import { randomUUID } from "node:crypto";
-import type { CreateQuizInput, Question, QuizAnswerInput, QuizAnswerResult, QuizStart } from "../schemas/quiz.js";
+import type {
+  CreateQuizInput,
+  Question,
+  QuizAnswerInput,
+  QuizAnswerResult,
+  QuizReviewAnswer,
+  QuizStart,
+} from "../schemas/quiz.js";
 
 const attemptLifetimeMs = 30 * 60_000;
 const attemptLimit = 100;
@@ -7,10 +14,12 @@ const attemptLimit = 100;
 type GradedAnswer = {
   questionId: string;
   choiceId: string;
+  review: QuizReviewAnswer;
   result: QuizAnswerResult;
 };
 
 type Attempt = {
+  feedbackMode: QuizStart["feedbackMode"];
   questions: { question: Question; correctChoice: Question["choices"][number] }[];
   answers: GradedAnswer[];
   expiresAt: number;
@@ -36,13 +45,15 @@ export class QuizAttempts {
       };
     });
     const attemptId = randomUUID();
-    this.attempts.set(attemptId, { questions, answers: [], expiresAt: now + attemptLifetimeMs });
+    const feedbackMode = input.feedbackMode ?? "end";
+    this.attempts.set(attemptId, { feedbackMode, questions, answers: [], expiresAt: now + attemptLifetimeMs });
 
     return {
       attemptId,
       start: {
         topic: input.topic,
         questionCount: questions.length,
+        feedbackMode,
         current: { number: 1, question: questions[0].question },
       },
     };
@@ -66,27 +77,39 @@ export class QuizAttempts {
     if (current?.question.id !== questionId) {
       throw new Error("Answer the current question before continuing.");
     }
-    if (!current.question.choices.some(({ id }) => id === choiceId)) {
+    const selectedChoice = current.question.choices.find(({ id }) => id === choiceId);
+    if (!selectedChoice) {
       throw new Error("Unknown answer choice.");
     }
 
     const correct = choiceId === current.correctChoice.id;
-    const message = correct ? "Correct!" : `Incorrect. The correct answer is ${current.correctChoice.label}.`;
+    const review = {
+      prompt: current.question.prompt,
+      selectedChoice: selectedChoice.label,
+      correctChoice: current.correctChoice.label,
+      correct,
+    };
     const next = attempt.questions[index + 1];
     const result: QuizAnswerResult = {
-      feedback: { correct, message },
       progression: next ? {
         kind: "next",
         next: { number: index + 2, question: next.question },
       } : {
         kind: "complete",
         score: {
-          correct: attempt.answers.filter((answer) => answer.result.feedback.correct).length + Number(correct),
+          correct: attempt.answers.filter((answer) => answer.review.correct).length + Number(correct),
           total: attempt.questions.length,
         },
       },
     };
-    attempt.answers.push({ questionId, choiceId, result });
+    if (attempt.feedbackMode === "immediate") {
+      const message = correct ? "Correct!" : `Incorrect. The correct answer is ${review.correctChoice}.`;
+      result.feedback = { correct, message };
+    } else if (result.progression.kind === "complete") {
+      result.progression.review = [...attempt.answers.map((answer) => answer.review), review];
+    }
+
+    attempt.answers.push({ questionId, choiceId, review, result });
     return result;
   }
 }
