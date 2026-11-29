@@ -104,7 +104,7 @@ export class QuizAttempts {
     };
     if (attempt.feedbackMode === "immediate") {
       const message = correct ? "Correct!" : `Incorrect. The correct answer is ${review.correctChoice}.`;
-      result.feedback = { correct, message };
+      result.feedback = { correct, message, correctChoice: review.correctChoice };
     } else if (result.progression.kind === "complete") {
       result.progression.review = [...attempt.answers.map((answer) => answer.review), review];
     }

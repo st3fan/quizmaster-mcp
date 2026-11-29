@@ -46,7 +46,9 @@ test("gives immediate feedback, grades once each, and returns the exact score", 
   assert.equal(unknown.isError, true);
 
   const first = await submit("question-1", "choice-2");
-  assert.deepEqual(first.structuredContent.feedback, { correct: false, message: "Incorrect. The correct answer is 3." });
+  assert.deepEqual(first.structuredContent.feedback, {
+    correct: false, message: "Incorrect. The correct answer is 3.", correctChoice: "3",
+  });
   assert.equal(first.structuredContent.progression.next.number, 2);
   assert.equal(first.structuredContent.progression.next.question.correctChoiceIndex, undefined);
   assert.deepEqual(await submit("question-1", "choice-2"), first);

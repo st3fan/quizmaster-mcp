@@ -32,4 +32,6 @@ Use a development connection supported by your ChatGPT workspace. OpenAI documen
 
 In a new conversation, select Quizmaster and ask **“Create a quiz with 5 questions about AWS S3.”** One widget shows the questions in order. Finish the quiz to see the final score and review your answers. Add **“with immediate feedback”** to the prompt to check each answer before advancing.
 
+Select **Expand** to switch to fullscreen when your MCP Apps host offers it. Select **Collapse** to return to the inline view when supported.
+
 ChatGPT creates the questions and answer key. Quizmaster holds an attempt in memory for up to 30 minutes, and restarting the server clears it.
