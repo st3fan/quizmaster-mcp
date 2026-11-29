@@ -115,6 +115,11 @@ test("limits attempts and frees capacity when attempts expire", (context) => {
 
 test("keeps the demo question and repeatable grading working", async (context) => {
   const call = await connect(context);
+  const rejected = await call("show_quiz", quiz);
+  assert.equal(rejected.isError, true);
+  assert.match(rejected.content[0].text, /Use create_quiz/);
+  assert.equal(rejected.structuredContent, undefined);
+
   const demo = await call("show_quiz");
   assert.equal(demo.structuredContent.id, "saturn-moon");
   for (const [choiceId, correct] of [["europa", false], ["titan", true]]) {

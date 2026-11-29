@@ -1,5 +1,6 @@
 import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { z } from "zod";
 import {
   createQuizSchema,
   feedbackSchema,
@@ -29,8 +30,9 @@ export function registerQuizTools(server: McpServer, widgetUri: string) {
   const annotations = { readOnlyHint: true, openWorldHint: false };
 
   registerAppTool(server, "show_quiz", {
-    title: "Show a quiz question",
-    description: "Opens an interactive multiple-choice quiz question for the user to answer.",
+    title: "Show the Saturn demo question",
+    description: "Opens the fixed, single-question Saturn demo when the user asks for a demo. For a quiz on a requested topic or with a requested number of questions, use create_quiz.",
+    inputSchema: z.strictObject({}, { error: "The Saturn demo takes no arguments. Use create_quiz for a topic-based quiz." }),
     outputSchema: questionSchema,
     annotations,
     _meta: { ui: { resourceUri: widgetUri } },
@@ -69,7 +71,7 @@ export function registerQuizTools(server: McpServer, widgetUri: string) {
   const attemptAnnotations = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
 
   registerAppTool(server, "create_quiz", {
-    title: "Create an interactive quiz",
+    title: "Create a topic-based quiz",
     description: "When the user asks for a quiz on a topic, generate distinct multiple-choice questions and their answer key as arguments. Match the requested topic and question count. Opens the quiz widget so the user can answer in chat.",
     inputSchema: createQuizSchema,
     outputSchema: quizStartSchema,
