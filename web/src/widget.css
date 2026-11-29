@@ -211,8 +211,18 @@ legend {
   border-color: var(--color-border-inverse, CanvasText);
 }
 
+.choice input,
+.choice .result-pill {
+  flex: none;
+}
+
 .choice input {
   margin: 0;
+}
+
+.choice-text {
+  flex: 1;
+  min-inline-size: 0;
 }
 
 button {

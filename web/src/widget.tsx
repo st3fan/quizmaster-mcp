@@ -19,10 +19,11 @@ import {
   type QuizStart,
 } from "../../server/schemas/quiz.js";
 
-function QuestionForm({ question, checkAnswer, locked = false, actionLabel = "Check answer" }: {
+function QuestionForm({ question, checkAnswer, locked = false, correct = false, actionLabel = "Check answer" }: {
   question: Question;
   checkAnswer: (choiceId: string) => Promise<string>;
   locked?: boolean;
+  correct?: boolean;
   actionLabel?: string;
 }) {
   const [selectedChoice, setSelectedChoice] = useState("");
@@ -60,7 +61,10 @@ function QuestionForm({ question, checkAnswer, locked = false, actionLabel = "Ch
                   setMessage("");
                 }}
               />
-              {choice.label}
+              <span className="choice-text">{choice.label}</span>
+              {correct && selectedChoice === choice.id && (
+                <span className="result-pill result-correct" aria-hidden="true">Correct</span>
+              )}
             </label>
           ))}
         </div>
@@ -70,7 +74,7 @@ function QuestionForm({ question, checkAnswer, locked = false, actionLabel = "Ch
           {submitting ? "Submitting…" : actionLabel}
         </button>
       )}
-      <p className="feedback" role="status">{message}</p>
+      <p className={correct ? "visually-hidden" : "feedback"} role="status">{message}</p>
     </>
   );
 }
@@ -188,6 +192,7 @@ function TopicQuiz({ app, quiz, attemptId, viewControl }: {
           question={current.question}
           checkAnswer={checkAnswer}
           locked={!!grade}
+          correct={grade?.feedback?.correct}
           actionLabel={feedbackAtEnd ? "Submit answer" : "Check answer"}
         />
       )}
