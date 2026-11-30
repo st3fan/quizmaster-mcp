@@ -27,7 +27,7 @@ Refresh the ChatGPT connection when switching modes. Dev mode advertises a stabl
 Run `npx @modelcontextprotocol/inspector`, select **Streamable HTTP**, and connect through the Inspector proxy to `http://127.0.0.1:8787/mcp`.
 
 1. List tools and verify that `create_quiz` points to the configured dev or release widget.
-2. Call `create_quiz` with a `topic`, a `questionCount` between 1 and 10, and a matching `questions` array. Each question takes a `prompt`, a list of `choices`, and a zero-based `correctChoiceIndex`. `feedbackMode` is optional and defaults to `end`. Set it to `immediate` to get feedback after each submission. The result contains the first question and an `attemptId` in `_meta`.
+2. Call `create_quiz` with a `topic`, a `questionCount` between 1 and 10, and a matching `questions` array. Each question takes a `prompt`, a list of `choices`, and a zero-based `correctChoiceIndex`. `feedbackMode` is optional and defaults to `immediate`. Set it to `end` when the learner asks for feedback at the end. The result contains the first question and an `attemptId` in `_meta`.
 3. Call `quiz_page` with the widget’s `attemptId` to read its current page. Pass an optional `action` such as `{"kind":"go","page":2}`, `{"kind":"submit","page":2,"choiceId":"choice-1"}`, or `{"kind":"finish"}` on the last question.
 
 The one-question demo is still available through `show_quiz` and `submit_answer`. Run `npm test` to check input validation, scoring, and independent quiz attempts.
@@ -36,7 +36,7 @@ The one-question demo is still available through `show_quiz` and `submit_answer`
 
 Use a development connection supported by your ChatGPT workspace. OpenAI documents Secure MCP Tunnel and a reachable HTTPS `/mcp` endpoint. Start `./scripts/funnel.sh` alongside the server if you use Tailscale Funnel. Create or refresh the custom MCP server connection in ChatGPT so it discovers `create_quiz`. [Connect and test your plugin](https://developers.openai.com/plugins/deploy/connect-chatgpt)
 
-In a new conversation, select Quizmaster and ask **“Create a quiz with 5 questions about AWS S3.”** One widget shows the questions in order with a progress bar and question index. Finish the quiz to see the final score and review your answers. Add **“with immediate feedback”** to check each answer before advancing and see your running correct and wrong counts.
+In a new conversation, select Quizmaster and ask **“Create a quiz with 5 questions about AWS S3.”** One widget shows the questions in order with a progress bar and question index. Finish the quiz to see the final score and review your answers. By default, each submission shows feedback and updates your running score. Add **“with feedback at the end”** to defer grading feedback until you finish.
 
 ChatGPT creates the questions and answer key. Quizmaster asks ChatGPT to write a reason for each choice by default. Ask for **“a quiz without explanations”** to skip them. The widget explains the correct answer and, when applicable, the selected wrong answer when feedback is due.
 

@@ -138,7 +138,7 @@ export function registerQuizTools(server: McpServer, widgetUri: string, history?
 
   registerAppTool(server, "create_quiz", {
     title: "Create a topic-based quiz",
-    description: "When the user asks for a quiz on a topic, generate distinct multiple-choice questions and their answer key as arguments. By default, populate explanations on every question with one short reason per choice, in choice order. Explain why the correct choice is right and why each distractor is wrong. Omit explanations if the user asks to skip them. Match the requested topic, question count, and feedback timing. Create the entire quiz in one call and present the questions through the resulting interactive widget.",
+    description: "When the user asks for a quiz on a topic, generate distinct multiple-choice questions and their answer key as arguments. By default, populate explanations on every question with one short reason per choice, in choice order. Explain why the correct choice is right and why each distractor is wrong. Omit explanations if the user asks to skip them. Match the requested topic and question count. Omit feedbackMode for the default immediate feedback after each submission. Set feedbackMode to end only when the user asks for feedback at the end. Create the entire quiz in one call and present the questions through the resulting interactive widget.",
     inputSchema: createQuizSchema,
     outputSchema: quizStartSchema.extend({ resultId: z.uuid().optional() }),
     annotations: { ...attemptAnnotations, idempotentHint: false },
