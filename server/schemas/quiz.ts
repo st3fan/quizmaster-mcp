@@ -94,6 +94,12 @@ export const quizAnswerResultSchema = z.object({
   ]),
 });
 
+export const resumeQuizSchema = z.object({
+  current: quizQuestionSchema,
+  tally: z.object({ correct: z.number().int().nonnegative(), wrong: z.number().int().nonnegative() }).optional(),
+  completed: quizAnswerResultSchema.optional(),
+});
+
 export type CreateQuizInput = z.infer<typeof createQuizSchema>;
 export type QuizStart = z.infer<typeof quizStartSchema>;
 export type QuizAnswerInput = z.infer<typeof submitQuizAnswerSchema>;
