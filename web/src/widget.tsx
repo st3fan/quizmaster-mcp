@@ -13,6 +13,7 @@ import {
   quizAnswerResultSchema,
   quizAttemptMetaSchema,
   quizStartSchema,
+  resumeQuizSchema,
   type Question,
   type QuizAnswerResult,
   type QuizReviewAnswer,
@@ -129,15 +130,47 @@ function QuizReview({ answers }: { answers: QuizReviewAnswer[] }) {
   );
 }
 
-function TopicQuiz({ app, quiz, attemptId, viewControl }: {
+type TopicQuizProps = {
   app: App;
   quiz: QuizStart;
   attemptId: string;
   viewControl: ReactNode;
-}) {
-  const [current, setCurrent] = useState(quiz.current);
-  const [grade, setGrade] = useState<QuizAnswerResult>();
-  const [tally, setTally] = useState({ correct: 0, wrong: 0 });
+};
+
+type SavedQuiz = ReturnType<typeof resumeQuizSchema.parse>;
+
+function ResumeQuiz(props: TopicQuizProps) {
+  const { app, attemptId } = props;
+  const [saved, setSaved] = useState<SavedQuiz>();
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      try {
+        const result = await app.callServerTool({ name: "resume_quiz", arguments: { attemptId } });
+        if (!active) return;
+        if (result.isError) {
+          const detail = result.content.find(item => item.type === "text");
+          setError(detail?.text ?? "This quiz is unavailable.");
+          return;
+        }
+        setSaved(resumeQuizSchema.parse(result.structuredContent));
+      } catch {
+        if (active) setError("Couldn’t load saved progress. Reload to try again.");
+      }
+    }
+    void load();
+    return () => { active = false; };
+  }, [app, attemptId]);
+  if (error) return <p role="alert">{error}</p>;
+  if (!saved) return <p role="status">Loading quiz…</p>;
+  return <TopicQuiz {...props} saved={saved} />;
+}
+
+function TopicQuiz({ app, quiz, attemptId, viewControl, saved }: TopicQuizProps & { saved: SavedQuiz }) {
+  const [current, setCurrent] = useState(saved.current);
+  const [grade, setGrade] = useState<QuizAnswerResult | undefined>(saved.completed);
+  const [tally, setTally] = useState(saved.tally ?? { correct: 0, wrong: 0 });
   const feedbackAtEnd = quiz.feedbackMode === "end";
 
   async function checkAnswer(choiceId: string) {
@@ -188,7 +221,7 @@ function TopicQuiz({ app, quiz, attemptId, viewControl }: {
         </div>
         <h2>{quiz.topic}</h2>
       </header>
-      {!review && (
+      {!review && !saved.completed && (
         <QuestionForm
           key={current.question.id}
           question={current.question}
@@ -317,7 +350,7 @@ function Widget() {
   return (
     <main className="quiz-widget" data-display-mode={displayMode}>
       {content.kind === "quiz" ? (
-        <TopicQuiz key={content.attemptId} app={app} quiz={content.quiz} attemptId={content.attemptId} viewControl={viewControl} />
+        <ResumeQuiz key={content.attemptId} app={app} quiz={content.quiz} attemptId={content.attemptId} viewControl={viewControl} />
       ) : (
         <>
           {viewControl && <div className="demo-view-row">{viewControl}</div>}

@@ -68,6 +68,18 @@ export class History {
     }
   }
 
+  async resume(attemptId: string) {
+    const record = await this.records.findOne({ _id: attemptId, purgeAt: { $gt: new Date() } });
+    if (!record) return null;
+    const last = record.answers.at(-1)?.result;
+    const number = Math.min(record.answers.length + 1, record.questions.length);
+    return {
+      current: { number, question: record.questions[number - 1].question },
+      ...(last?.feedback && { tally: last.feedback.tally }),
+      ...(last?.progression.kind === "complete" && { completed: last }),
+    };
+  }
+
   async results(resultIds: string[], topic?: string) {
     const filter: Filter<StoredAttempt> = { resultId: { $in: resultIds }, completedAt: { $exists: true }, purgeAt: { $gt: new Date() } };
     if (topic) filter.topic = { $regex: topic.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), $options: "i" };

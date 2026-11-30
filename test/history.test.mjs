@@ -19,11 +19,23 @@ test("discusses completed quizzes using only their read references", { skip: !pr
     references.push(resultId);
     assert.notEqual(attemptId, resultId);
     assert.deepEqual((await read([resultId])).quizzes, []);
+    const resume = () => call("resume_quiz", { attemptId });
+    assert.equal((await resume()).structuredContent.current.number, 1);
+    assert.ok((await call("resume_quiz", { attemptId: resultId })).isError);
     for (const number of [1, 2, 3]) {
       const args = { attemptId, questionId: `question-${number}`, choiceId: number === 3 ? "choice-2" : "choice-1" };
       const [first, retry] = await Promise.all([call("submit_quiz_answer", args), call("submit_quiz_answer", args)]);
       assert.ok(!first.isError);
       assert.deepEqual(first.structuredContent, retry.structuredContent);
+      const state = (await resume()).structuredContent;
+      if (number < 3) {
+        assert.equal(state.current.number, number + 1);
+        assert.equal(state.completed, undefined);
+        assert.equal(state.current.question.correctChoice, undefined);
+        assert.deepEqual(state.tally, index ? undefined : { correct: number, wrong: 0 });
+      } else {
+        assert.deepEqual(state.completed, first.structuredContent);
+      }
     }
     assert.deepEqual((await read([attemptId])).quizzes, []);
   }

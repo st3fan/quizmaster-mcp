@@ -11,7 +11,7 @@ import { History } from "./storage/history.js";
 const database = new MongoClient(process.env.MONGODB_URI ?? "mongodb://127.0.0.1:27017/quizmaster");
 const history = await History.open(database, Number(process.env.HISTORY_RETENTION_DAYS ?? 30));
 
-const widgetUri = "ui://widget/quiz.html";
+const widgetUri = "ui://widget/quiz-v2.html";
 const widgetScript = readFileSync(new URL("../../web/dist/widget.js", import.meta.url), "utf8");
 const widgetStyles = readFileSync(new URL("../../web/dist/widget.css", import.meta.url), "utf8");
 const widgetHtml = `<!doctype html>
@@ -31,9 +31,11 @@ const widgetHtml = `<!doctype html>
 function createQuizServer() {
   const server = new McpServer({ name: "quizmaster-mcp", version: "0.1.0" });
 
-  registerAppResource(server, "quiz-widget", widgetUri, {}, async () => ({
-    contents: [{ uri: widgetUri, mimeType: RESOURCE_MIME_TYPE, text: widgetHtml }],
-  }));
+  for (const uri of [widgetUri, "ui://widget/quiz.html"]) {
+    registerAppResource(server, uri === widgetUri ? "quiz-widget" : "legacy-quiz-widget", uri, {}, async () => ({
+      contents: [{ uri, mimeType: RESOURCE_MIME_TYPE, text: widgetHtml }],
+    }));
+  }
   registerQuizTools(server, widgetUri, history);
 
   return server;

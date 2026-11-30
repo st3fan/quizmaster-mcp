@@ -4,6 +4,8 @@ import { z } from "zod";
 import {
   createQuizSchema,
   feedbackSchema,
+  quizAttemptMetaSchema,
+  resumeQuizSchema,
   questionSchema,
   quizAnswerResultSchema,
   quizStartSchema,
@@ -71,6 +73,19 @@ export function registerQuizTools(server: McpServer, widgetUri: string, history?
   });
 
   if (history) {
+    registerAppTool(server, "resume_quiz", {
+      title: "Resume quiz",
+      description: "Restore the widget from its saved attempt.",
+      inputSchema: quizAttemptMetaSchema,
+      outputSchema: resumeQuizSchema,
+      annotations,
+      _meta: { ui: { visibility: ["app"] } },
+    }, async ({ attemptId }) => {
+      const state = await history.resume(attemptId);
+      if (!state) return { isError: true, content: [{ type: "text", text: "This quiz has expired or is unavailable. Start a new quiz." }] };
+      return { structuredContent: state, content: [] };
+    });
+
     server.registerTool("get_quiz_results", {
       title: "Read completed quiz results",
       description: "Use for follow-up discussions about quiz performance. Supply result references from relevant create_quiz responses, up to 10 per call. Only completed, retained quizzes are returned. An optional topic matches a literal substring ignoring case.",
