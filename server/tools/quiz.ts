@@ -101,7 +101,7 @@ export function registerQuizTools(server: McpServer, widgetUri: string, history?
 
     server.registerTool("get_quiz_results", {
       title: "Read completed quiz results",
-      description: "Use for follow-up discussions about quiz performance. Supply result references from relevant create_quiz responses, up to 10 per call. Only completed, retained quizzes are returned. An optional topic matches a literal substring ignoring case.",
+      description: "Use for follow-up discussions about quiz performance. Supply result references from relevant create_quiz responses, up to 10 per call. Score details include raw percentage, applicable grade weights, domain contributions, grading source and passing verdict. Only completed, retained quizzes are returned. An optional topic matches a literal substring ignoring case.",
       annotations,
       inputSchema: z.strictObject({
         resultIds: z.array(z.uuid()).min(1).max(10),
@@ -121,6 +121,7 @@ export function registerQuizTools(server: McpServer, widgetUri: string, history?
     description: [
       "Create the entire interactive quiz in one call with original questions and answer keys. Include a reason per choice by default unless the learner asks to skip explanations.",
       "For practice exams, identify the exam/version from the conversation. Before calling, consult the supplied syllabus or current official guide using available search tools. Follow the server’s exam authoring instructions and cite the source in chat. If the format is unknown, describe the approximation.",
+      "Only supply scoring for a sourced grade formula applicable to this quiz or an explicit practice rule. Use scoringNote for scaled exams or partial domain coverage. Never treat exam blueprint proportions as grade weights.",
       "Match the learner’s requested length, topics, domain counts, and feedback mode. Otherwise use the published length and domain weights for a full exam, within the question limit. Use consistent category names and match supported single- and multiple-answer formats. Use end feedback for exam simulations and immediate feedback for ordinary quizzes.",
     ].join(" "),
     inputSchema: createQuizSchema,

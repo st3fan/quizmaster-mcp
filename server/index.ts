@@ -11,7 +11,7 @@ import { History } from "./storage/history.js";
 const database = new MongoClient(process.env.MONGODB_URI ?? "mongodb://127.0.0.1:27017/quizmaster");
 const history = await History.open(database, Number(process.env.HISTORY_RETENTION_DAYS ?? 30));
 
-const releaseUri = "ui://widget/quiz-v11.html";
+const releaseUri = "ui://widget/quiz-v12.html";
 const devUri = "ui://widget/quiz-dev.html";
 const devOrigin = process.env.QUIZ_DEV_ORIGIN && new URL(process.env.QUIZ_DEV_ORIGIN);
 if (devOrigin && (devOrigin.protocol !== "https:" || devOrigin.href !== devOrigin.origin + "/")) {
@@ -54,7 +54,7 @@ function createQuizServer() {
       "When authoring a practice exam, identify the target exam and version from the request, conversation, or course syllabus. If a course clearly maps to one exam, use it. If several plausible targets would change the quiz materially, ask one focused question before creating it.",
       "Use a supplied exam guide or syllabus, or use available search tools to consult the current official provider guide for that version. Check question count, duration, response types, domains and weights, scoring rules, and passing standard. Cite the source in the conversation. If details cannot be verified, say which are unknown. For a course without a published exam format, use its learning objectives and identify the format as a practice approximation.",
       "Write original questions. For a full practice exam, use the published length up to the tool limit. Allocate whole questions to approximate published domain weights and match supported response types. Respect explicit requests for length, topics, domain counts, and feedback timing. Use end feedback for an exam simulation unless the learner requests otherwise. Ordinary topic quizzes default to immediate feedback.",
-      "Briefly explain relevant differences in the quiz introduction. Quizmaster is untimed and scores every question as one point for an exact match. Distinguish this raw practice score from the official grading method. Do not invent an unpublished question-type mix, convert a scaled passing score into a raw percentage, or claim to simulate unsupported formats.",
+      "Briefly explain relevant differences in the quiz introduction. Quizmaster is untimed. Each exact match earns one raw point. Supply scoring only for a verified applicable percentage grading rule (identify its source), or explicit learner-defined practice weights or targets. Domain coverage governs question allocation and does not establish grade weights. For a domain subset or an unsupported or unpublished scoring conversion, omit the exam rule and supply scoringNote explaining the raw practice score. Do not invent an unpublished question-type mix, convert a scaled passing score into a raw percentage, or claim to simulate unsupported formats.",
     ].join("\n\n"),
   });
 
@@ -64,7 +64,7 @@ function createQuizServer() {
         _meta: { ui: { csp: { resourceDomains: [devOrigin.origin] } } } }],
     }));
   }
-  for (const uri of [releaseUri, "ui://widget/quiz-v10.html", "ui://widget/quiz-v9.html", "ui://widget/quiz-v8.html", "ui://widget/quiz-v7.html", "ui://widget/quiz-v6.html", "ui://widget/quiz-v5.html", "ui://widget/quiz-v4.html", "ui://widget/quiz-v3.html", "ui://widget/quiz-v2.html", "ui://widget/quiz.html"]) {
+  for (const uri of [releaseUri, "ui://widget/quiz-v11.html", "ui://widget/quiz-v10.html", "ui://widget/quiz-v9.html", "ui://widget/quiz-v8.html", "ui://widget/quiz-v7.html", "ui://widget/quiz-v6.html", "ui://widget/quiz-v5.html", "ui://widget/quiz-v4.html", "ui://widget/quiz-v3.html", "ui://widget/quiz-v2.html", "ui://widget/quiz.html"]) {
     registerAppResource(server, uri === releaseUri ? "quiz-widget" : uri, uri, {}, async () => ({
       contents: [{ uri, mimeType: RESOURCE_MIME_TYPE, text: releaseHtml }],
     }));

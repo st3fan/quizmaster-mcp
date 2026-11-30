@@ -1,3 +1,4 @@
+import { finalScore } from "../services/scoring.js";
 import { randomInt, randomUUID } from "node:crypto";
 import { MongoClient, MongoServerError, type Collection, type Filter } from "mongodb";
 import { attemptLimit, buildAttempt, gradeAnswer, inactivityWindowMs, multipleChoiceFeedback, reviewChoice, sameSelection, type Attempt } from "../services/quiz-attempts.js";
@@ -16,7 +17,7 @@ interface StoredAttempt extends Attempt {
   purgeAt: Date;
 }
 
-function quizIntro({ questions }: Attempt) {
+function quizIntro({ questions, scoring, scoringNote }: Attempt) {
   const domains = new Map<string, number>();
   if (questions.some(({ question }) => question.category)) {
     for (const { question } of questions) {
@@ -25,24 +26,11 @@ function quizIntro({ questions }: Attempt) {
     }
   }
   return {
+    ...(scoring && { scoring }), ...(scoringNote && { scoringNote }),
     domains: Array.from(domains, ([name, count]) => ({ name, count })),
     multipleAnswerCount: questions.filter(({ question }) => question.selectionCount).length,
     explainedCount: questions.filter(item => item.explanations).length,
   };
-}
-
-function categoryScores({ questions, answers }: Attempt): QuizPage["categoryScores"] {
-  if (!questions.some(({ question }) => question.category)) return undefined;
-  const correctIds = new Set(answers.filter(answer => answer.review.correct).map(answer => answer.questionId));
-  const scores = new Map<string, { category: string; correct: number; total: number }>();
-  for (const { question } of questions) {
-    const category = question.category ?? "Uncategorized";
-    const score = scores.get(category) ?? { category, correct: 0, total: 0 };
-    score.total++;
-    if (correctIds.has(question.id)) score.correct++;
-    scores.set(category, score);
-  }
-  return [...scores.values()];
 }
 
 function renderPage(record: StoredAttempt, page: number): QuizPage {
@@ -52,7 +40,7 @@ function renderPage(record: StoredAttempt, page: number): QuizPage {
   const correct = record.answers.filter(answer => answer.review.correct).length;
   return {
     page, feedbackMode: record.feedbackMode, completed: !!record.completedAt, answered: record.answers.length,
-    categoryScores: page > record.questions.length && record.completedAt ? categoryScores(record) : undefined,
+    ...(page > record.questions.length && record.completedAt && finalScore(record)),
     question: item?.question, choiceId: answer?.choiceId, choiceIds: answer?.choiceIds,
     ...(reveal && { tally: { correct, wrong: record.answers.length - correct } }),
     ...(item && reveal && (record.completedAt || answer) && (item.correctChoices ? {
@@ -146,7 +134,7 @@ export class History {
         if (!action) return { page: 0, answered: 0, completed: false, feedbackMode: record.feedbackMode, intro: quizIntro(record) };
         if (action.kind !== "start") throw new Error("Start the quiz before continuing.");
         await this.records.updateOne({ _id: attemptId, awaitingStart: true, purgeAt: { $gt: now } }, {
-          $unset: { awaitingStart: "" }, $set: { feedbackMode: action.feedbackMode }, $max: activeDeadline(now),
+          $unset: { awaitingStart: "" }, $set: { feedbackMode: action.feedbackMode, useScoring: !!record.scoring && (action.useScoring ?? true) }, $max: activeDeadline(now),
         });
         // Return the committed state, including when another widget won the start race.
         continue;
@@ -225,7 +213,7 @@ export class History {
           } : { selectedChoice: null, correctChoice: item.correctChoice.label, correctExplanation: item.explanations?.[item.correctChoice.id] }),
         });
       return { resultId: record.resultId, topic: record.topic, completedAt: record.completedAt!.toISOString(),
-        categoryScores: categoryScores(record),
+        ...finalScore(record),
         score: { correct: answers.filter(answer => answer.correct).length, total: answers.length }, answers };
     });
     return { quizzes };
