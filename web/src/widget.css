@@ -258,3 +258,8 @@ button:disabled {
 .feedback:empty {
   margin: 0;
 }
+
+.quiz-summary {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
