@@ -244,6 +244,13 @@ function TopicQuiz({ app, quiz, attemptId, saved }: TopicQuizProps & { saved: Qu
           <h2>Final score</h2>
           <p>{tally?.correct} out of {quiz.questionCount}</p>
           {state.answered < quiz.questionCount && <p>{quiz.questionCount - state.answered} skipped</p>}
+          {state.categoryScores && (
+            <dl className="category-scores" aria-label="Scores by domain">
+              {state.categoryScores.map(({ category, correct, total }) => (
+                <div key={category}><dt>{category}</dt><dd>{correct} of {total}</dd></div>
+              ))}
+            </dl>
+          )}
           {summary ? <p className="quiz-summary">{summary}</p> : pendingUntil > Date.now() && <p>Preparing your summary…</p>}
         </section>
         {navigation}
@@ -274,6 +281,7 @@ function TopicQuiz({ app, quiz, attemptId, saved }: TopicQuizProps & { saved: Qu
           </div>
         </div>
         <h2>{quiz.topic}</h2>
+        {question.category && <p className="question-category">{question.category}</p>}
       </header>
       <QuestionForm
         key={question.id}

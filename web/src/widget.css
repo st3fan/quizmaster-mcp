@@ -22,6 +22,33 @@ body {
   text-align: left;
 }
 
+.question-category {
+  margin: 0.125rem 0 0;
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.category-scores {
+  margin: 0.75rem 0;
+}
+
+.category-scores div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-block: 0.25rem;
+}
+
+.category-scores dt {
+  overflow-wrap: anywhere;
+}
+
+.category-scores dd {
+  flex: none;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
 .quiz-heading h2,
 .quiz-score h2,
 .quiz-review h2 {

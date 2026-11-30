@@ -38,6 +38,8 @@ Use a development connection supported by your ChatGPT workspace. OpenAI documen
 
 In a new conversation, select Quizmaster and ask **“Create a quiz with 5 questions about AWS S3.”** One widget shows the questions in order with a progress bar and question index. Finish the quiz to see the final score and review your answers. By default, each submission shows feedback and updates your running score. Add **“with feedback at the end”** to defer grading feedback until you finish.
 
+Ask for a quiz by domain, for example **“Create an AWS SAA-C03 quiz with two questions in each of the four domains.”** Each question shows its domain below the quiz title. Final Score and saved results include the number correct out of the total for each domain, including skipped questions in the total.
+
 ChatGPT creates the questions and answer key. Quizmaster asks ChatGPT to write a reason for each choice by default. Ask for **“a quiz without explanations”** to skip them. The widget explains the correct answer and, when applicable, the selected wrong answer when feedback is due.
 
 Back and Next move between questions. Only submitting records an answer. You can revisit a skipped question and answer it until you select Finish on the last question. Each skipped question earns zero points and is marked as skipped in review. Reloading restores the saved page.
