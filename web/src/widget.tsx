@@ -2,6 +2,7 @@ import {
   App,
   applyDocumentTheme,
   applyHostStyleVariables,
+  type McpUiDisplayMode,
   type McpUiHostContext,
 } from "@modelcontextprotocol/ext-apps";
 import { useEffect, useState, type ReactNode } from "react";
@@ -125,6 +126,7 @@ function DemoQuiz({ app, question }: { app: App; question: Question }) {
 }
 
 type TopicQuizProps = {
+  viewButton: ReactNode;
   app: App;
   quiz: QuizStart;
   attemptId: string;
@@ -160,7 +162,7 @@ function ResumeQuiz(props: TopicQuizProps) {
   return <TopicQuiz {...props} saved={saved} />;
 }
 
-function TopicQuiz({ app, quiz, attemptId, saved }: TopicQuizProps & { saved: QuizPage }) {
+function TopicQuiz({ app, quiz, attemptId, saved, viewButton }: TopicQuizProps & { saved: QuizPage }) {
   const [state, setState] = useState(saved);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -248,7 +250,7 @@ function TopicQuiz({ app, quiz, attemptId, saved }: TopicQuizProps & { saved: Qu
   if (!question) {
     return (
       <>
-        <header className="quiz-heading"><h2>{quiz.topic}</h2></header>
+        <header className="quiz-heading score-heading"><h2>{quiz.topic}</h2>{viewButton}</header>
         <section className="quiz-score" aria-live="polite">
           <h2>Final score</h2>
           <p>{tally?.correct} out of {quiz.questionCount}</p>
@@ -287,6 +289,7 @@ function TopicQuiz({ app, quiz, attemptId, saved }: TopicQuizProps & { saved: Qu
                 </span>
               </div>
             )}
+            {viewButton}
           </div>
         </div>
         <h2>{quiz.topic}</h2>
@@ -315,16 +318,25 @@ type WidgetContent =
 
 function Widget() {
   const [app, setApp] = useState<App>();
+  const [mode, setMode] = useState<McpUiDisplayMode>("inline");
+  const [availableModes, setAvailableModes] = useState<McpUiDisplayMode[]>([]);
+  const [switching, setSwitching] = useState(false);
+  const [viewError, setViewError] = useState("");
   const [content, setContent] = useState<WidgetContent>();
   const [error, setError] = useState("");
 
   useEffect(() => {
     const bridge = new App(
       { name: "Quizmaster widget", version: "0.1.0" },
-      { availableDisplayModes: ["inline"] },
+      { availableDisplayModes: ["inline", "fullscreen"] },
     );
 
     function applyHostContext(context?: McpUiHostContext) {
+      if (context?.displayMode) {
+        setMode(context.displayMode);
+        setViewError("");
+      }
+      if (context?.availableDisplayModes) setAvailableModes(context.availableDisplayModes);
       if (context?.theme) applyDocumentTheme(context.theme);
       if (context?.styles?.variables) applyHostStyleVariables(context.styles.variables);
     }
@@ -364,13 +376,46 @@ function Widget() {
   if (error) return <p role="alert">{error}</p>;
   if (!app || !content) return <p role="status">Loading quiz…</p>;
 
+  const fullscreen = mode === "fullscreen";
+  const target = fullscreen ? "inline" : "fullscreen";
+  const label = fullscreen ? "Exit fullscreen" : "Enter fullscreen";
+
+  async function toggleView() {
+    if (!app || switching) return;
+    setSwitching(true);
+    setViewError("");
+    try {
+      const result = await app.requestDisplayMode({ mode: target });
+      setMode(result.mode);
+      if (result.mode !== target) setViewError("That display mode is unavailable.");
+    } catch {
+      setViewError("Couldn’t switch display modes. Try again.");
+    } finally {
+      setSwitching(false);
+    }
+  }
+
+  const viewButton = availableModes.includes(target) && (
+    <button className="fullscreen-button" type="button" aria-label={label} title={label}
+      onClick={toggleView} disabled={switching}>
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+        strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d={fullscreen ? "M3 9h6V3m6 0v6h6M3 15h6v6m6 0v-6h6" : "M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6"} />
+      </svg>
+    </button>
+  );
+
   return (
-    <main className="quiz-widget">
+    <main className="quiz-widget" data-fullscreen={fullscreen || undefined}>
       {content.kind === "quiz" ? (
-        <ResumeQuiz key={content.attemptId} app={app} quiz={content.quiz} attemptId={content.attemptId} />
+        <ResumeQuiz key={content.attemptId} viewButton={viewButton} app={app} quiz={content.quiz} attemptId={content.attemptId} />
       ) : (
-        <DemoQuiz key={content.question.id} app={app} question={content.question} />
+        <>
+          {viewButton && <div className="demo-view-control">{viewButton}</div>}
+          <DemoQuiz key={content.question.id} app={app} question={content.question} />
+        </>
       )}
+      {viewError && <p role="status">{viewError}</p>}
     </main>
   );
 }
