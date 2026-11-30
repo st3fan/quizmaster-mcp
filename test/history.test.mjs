@@ -167,3 +167,66 @@ test("exam-length quizzes use the advertised limits through completion and revie
     assert.deepEqual(result.categoryScores, final.categoryScores);
   }
 });
+
+test("multi-answer quizzes validate sets, grade once and restore selections", { skip: !process.env.QUIZ_TEST_MCP_URL }, async t => {
+  const client = new Client({ name: "multiple-answer-test", version: "1" });
+  await client.connect(new StreamableHTTPClientTransport(new URL(process.env.QUIZ_TEST_MCP_URL)));
+  t.after(() => client.close());
+  const call = (name, args) => client.callTool({ name, arguments: args });
+  const ok = async response => {
+    const result = await response;
+    assert.ok(!result.isError, JSON.stringify(result.content));
+    return result.structuredContent;
+  };
+  const tool = (await client.listTools()).tools.find(tool => tool.name === "create_quiz");
+  assert.ok(tool.inputSchema.properties.questions.items.properties.correctChoiceIndices);
+  const base = { choices: ["A", "B", "C", "D"], explanations: ["Because A", "Because B", "Because C", "Because D"], category: "Practice" };
+  const questions = [
+    { ...base, prompt: "Pick one", correctChoiceIndex: 1 },
+    { ...base, prompt: "Pick two", correctChoiceIndices: [2, 0] },
+    { ...base, prompt: "Pick three", correctChoiceIndices: [3, 1, 0] },
+    { ...base, prompt: "Skip two", correctChoiceIndices: [1, 2] },
+  ];
+  for (const key of [{}, { correctChoiceIndices: [0] }, { correctChoiceIndices: [0, 0] },
+    { correctChoiceIndices: [1, 4] }, { correctChoiceIndices: [1, 3], correctChoiceIndex: 0 }]) {
+    assert.ok((await call("create_quiz", { topic: "Invalid", questionCount: 1, questions: [{ ...base, prompt: "Invalid key", ...key }] })).isError);
+  }
+  for (const feedbackMode of ["end", "immediate"]) {
+    const created = await call("create_quiz", { topic: "Mixed", questions, questionCount: 4, feedbackMode });
+    const { attemptId } = created._meta;
+    const page = action => call("quiz_page", { attemptId, action });
+    const go = n => ok(page({ kind: "go", page: n }));
+    const submit = (n, fields) => page({ kind: "submit", page: n, ...fields });
+    await ok(submit(1, { choiceId: "choice-2" }));
+    const two = await go(2);
+    assert.equal(two.question.selectionCount, 2);
+    assert.equal(two.choiceFeedback, undefined);
+    for (const fields of [{}, { choiceId: "choice-1" }, { choiceIds: ["choice-2", "choice-2"] },
+      { choiceIds: ["choice-2", "choice-9"] }, { choiceIds: ["choice-1", "choice-2", "choice-3"] },
+      { choiceIds: ["choice-1", "choice-2"], choiceId: "choice-1" }]) assert.ok((await submit(2, fields)).isError);
+
+    const submitted = await ok(submit(2, { choiceIds: ["choice-2", "choice-1"] }));
+    assert.deepEqual(await ok(submit(2, { choiceIds: ["choice-1", "choice-2"] })), submitted);
+    assert.ok((await submit(2, { choiceIds: ["choice-1", "choice-3"] })).isError);
+    assert.deepEqual(await ok(page()), submitted);
+    if (feedbackMode === "end") assert.equal(submitted.choiceFeedback, undefined);
+    else assert.deepEqual(submitted.tally, { correct: 1, wrong: 1 });
+    assert.equal((await go(3)).question.selectionCount, 3);
+    await ok(submit(3, { choiceIds: ["choice-4", "choice-1", "choice-2"] }));
+    await go(4);
+    const final = await ok(page({ kind: "finish" }));
+    assert.deepEqual(final.categoryScores, [{ category: "Practice", correct: 2, total: 4 }]);
+    const reviewed = await go(2);
+    assert.ok(reviewed.completed);
+    assert.deepEqual(reviewed.choiceFeedback.map(x => [x.label, x.selected, x.correct, x.explanation]), [
+      ["A", true, true, "Because A"], ["B", true, false, "Because B"], ["C", false, true, "Because C"],
+    ]);
+    const [result] = (await ok(call("get_quiz_results", { resultIds: [created.structuredContent.resultId] }))).quizzes;
+    assert.deepEqual(result.score, { correct: 2, total: 4 });
+    assert.deepEqual(result.answers[1].selectedChoices, ["A", "B"]);
+    assert.deepEqual(result.answers[1].correctChoices, ["A", "C"]);
+    assert.deepEqual(result.answers[3].selectedChoices, []);
+    assert.deepEqual(result.answers[3].correctChoices, ["B", "C"]);
+    assert.equal(result.answers[3].skipped, true);
+  }
+});
