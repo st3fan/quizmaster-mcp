@@ -51,7 +51,7 @@ export const createQuizSchema = z.strictObject({
   topic: z.string().trim().min(1).max(120).describe("The quiz topic requested by the user."),
   questionCount: questionCountSchema.describe("The number of questions requested by the user, from 1 to 10."),
   feedbackMode: feedbackModeSchema.optional()
-    .describe("Defaults to end. Choose immediate when the user requests feedback after each answer."),
+    .describe("Defaults to immediate feedback after each submission. Set to end only when the user asks to defer feedback until the quiz is finished."),
   questions: z.array(authoredQuestionSchema).min(1).max(10)
     .describe("The authored questions. Supply exactly questionCount distinct questions on the requested topic."),
 }).superRefine(({ questions, questionCount }, context) => {

@@ -27,9 +27,9 @@ async function connect(testContext) {
   return (name, args) => client.callTool({ name, arguments: args });
 }
 
-test("gives immediate feedback, grades once each, and returns the exact score", async (context) => {
+test("defaults to immediate feedback, grades once each, and returns the exact score", async (context) => {
   const call = await connect(context);
-  const created = await call("create_quiz", { ...quiz, feedbackMode: "immediate" });
+  const created = await call("create_quiz", quiz);
   assert.equal(created.isError, undefined);
   const { attemptId } = created._meta;
   assert.equal(created.structuredContent.questionCount, 5);
@@ -67,9 +67,9 @@ test("gives immediate feedback, grades once each, and returns the exact score", 
   assert.deepEqual(await submit("question-1", "choice-2"), first);
 });
 
-test("defaults to revealing answer feedback only after the last question", async (context) => {
+test("defers feedback until the last question when explicitly requested", async (context) => {
   const call = await connect(context);
-  const created = await call("create_quiz", quiz);
+  const created = await call("create_quiz", { ...quiz, feedbackMode: "end" });
   assert.equal(created.structuredContent.feedbackMode, "end");
   const { attemptId } = created._meta;
   const submit = (number, choice) => call("submit_quiz_answer", {
@@ -127,7 +127,7 @@ test("validates count, distinct questions, distinct choices, and the answer key"
 test("independent attempts use their own questions and answer keys", async (context) => {
   const call = await connect(context);
   const [first, second] = await Promise.all([
-    call("create_quiz", quiz),
+    call("create_quiz", { ...quiz, feedbackMode: "end" }),
     call("create_quiz", {
       topic: "Space",
       questionCount: 1,

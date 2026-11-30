@@ -63,7 +63,7 @@ export function buildAttempt(input: CreateQuizInput, now: number): Attempt {
       ...(explanations && { explanations: Object.fromEntries(options.map((option, i) => [option.id, explanations[i]])) }),
     };
   });
-  return { questions, feedbackMode: input.feedbackMode ?? "end", answers: [], expiresAt: now + attemptLifetimeMs };
+  return { questions, feedbackMode: input.feedbackMode ?? "immediate", answers: [], expiresAt: now + attemptLifetimeMs };
 }
 
 export function initialQuestion(input: CreateQuizInput, attempt: Attempt): QuizStart {
