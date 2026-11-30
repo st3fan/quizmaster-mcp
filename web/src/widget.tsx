@@ -166,7 +166,8 @@ function TopicQuiz({ app, quiz, attemptId, saved, viewButton }: TopicQuizProps &
   const [state, setState] = useState(saved);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const feedbackAtEnd = quiz.feedbackMode === "end";
+  const [initialFeedback, setInitialFeedback] = useState(saved.feedbackMode);
+  const feedbackAtEnd = state.feedbackMode === "end";
   async function act(action: PageAction) {
     setBusy(true);
     setError("");
@@ -185,6 +186,40 @@ function TopicQuiz({ app, quiz, attemptId, saved, viewButton }: TopicQuizProps &
   }
 
   const { page, question, tally } = state;
+  if (state.intro) {
+    const { domains, multipleAnswerCount, explainedCount } = state.intro;
+    const singleCount = quiz.questionCount - multipleAnswerCount;
+    const format = [singleCount && `${singleCount} single-answer`, multipleAnswerCount && `${multipleAnswerCount} multiple-answer`]
+      .filter(Boolean).join(" · ");
+    let explanations = "None";
+    if (explainedCount === quiz.questionCount) explanations = "All questions";
+    else if (explainedCount) explanations = `${explainedCount} of ${quiz.questionCount} questions`;
+    return (
+      <>
+        <header className="quiz-heading score-heading"><h2>{quiz.topic}</h2>{viewButton}</header>
+        <p className="intro-count">{quiz.questionCount} {quiz.questionCount === 1 ? "question" : "questions"} · Untimed</p>
+        <dl className="quiz-facts">
+          <div><dt>Question types</dt><dd>{format}</dd></div>
+          <div><dt>Answer explanations</dt><dd>{explanations}</dd></div>
+        </dl>
+        {domains.length > 0 && <section aria-label="Domains">
+          <h3 className="intro-domains-title">Domains</h3>
+          <dl className="category-scores">{domains.map(({ name, count }) => (
+            <div key={name}><dt>{name}</dt><dd>{count} {count === 1 ? "question" : "questions"}</dd></div>
+          ))}</dl>
+        </section>}
+        <label className="intro-setting">
+          Immediate feedback
+          <input type="checkbox" role="switch" checked={initialFeedback === "immediate"} disabled={busy}
+            onChange={event => setInitialFeedback(event.target.checked ? "immediate" : "end")} />
+        </label>
+        <button type="button" disabled={busy} onClick={() => void act({ kind: "start", feedbackMode: initialFeedback })}>
+          {busy ? "Starting…" : "Start quiz"}
+        </button>
+        {error && <p role="alert">{error}</p>}
+      </>
+    );
+  }
   const finish = !state.completed && page === quiz.questionCount;
   const navigation = (
     <nav className="quiz-navigation" aria-label="Quiz pages">

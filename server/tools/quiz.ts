@@ -77,7 +77,7 @@ export function registerQuizTools(server: McpServer, widgetUri: string, history?
   if (history) {
     registerAppTool(server, "quiz_page", {
       title: "Navigate or answer a quiz",
-      description: "Restore progress, navigate to a page, submit a choice, or finish the quiz.",
+      description: "Read the quiz introduction, start with the chosen feedback mode, restore progress, navigate to a page, submit a choice, or finish the quiz.",
       inputSchema: quizAttemptMetaSchema.extend({ action: pageActionSchema.optional() }),
       outputSchema: quizPageSchema,
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },

@@ -83,11 +83,18 @@ const quizQuestionSchema = z.object({
   question: questionSchema,
 });
 
+const introSchema = z.object({
+  domains: z.array(z.object({ name: z.string(), count: questionCountSchema })),
+  multipleAnswerCount: z.int().nonnegative(),
+  explainedCount: z.int().nonnegative(),
+});
+
 export const quizStartSchema = z.object({
   topic: z.string(),
   questionCount: questionCountSchema,
   feedbackMode: feedbackModeSchema,
-  current: quizQuestionSchema,
+  current: quizQuestionSchema.optional(),
+  intro: introSchema.optional(),
 });
 
 export const quizAttemptMetaSchema = z.object({ attemptId: z.uuid() });
@@ -139,7 +146,8 @@ export const quizAnswerResultSchema = z.object({
 
 export const resumeQuizSchema = z.object({
   summary: z.string().optional(),
-  current: quizQuestionSchema,
+  current: quizQuestionSchema.optional(),
+  intro: introSchema.optional(),
   tally: z.object({ correct: z.number().int().nonnegative(), wrong: z.number().int().nonnegative() }).optional(),
   completed: quizAnswerResultSchema.optional(),
 });
@@ -151,6 +159,7 @@ export type QuizAnswerResult = z.infer<typeof quizAnswerResultSchema>;
 export type QuizReviewAnswer = z.infer<typeof quizReviewAnswerSchema>;
 
 export const pageActionSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("start"), feedbackMode: feedbackModeSchema }),
   z.object({ kind: z.literal("go"), page: z.int().positive() }),
   z.object({ kind: z.literal("submit"), page: questionCountSchema, ...selectionFields }),
   z.object({ kind: z.literal("finish") }),
@@ -158,8 +167,10 @@ export const pageActionSchema = z.discriminatedUnion("kind", [
 export type PageAction = z.infer<typeof pageActionSchema>;
 
 export const quizPageSchema = z.object({
+  intro: introSchema.optional(),
+  feedbackMode: feedbackModeSchema,
   categoryScores: z.array(z.object({ category: z.string(), correct: z.int().nonnegative(), total: z.int().positive() })).optional(),
-  page: z.int().positive(),
+  page: z.int().nonnegative(),
   answered: z.int().nonnegative(),
   completed: z.boolean(),
   question: questionSchema.optional(),
