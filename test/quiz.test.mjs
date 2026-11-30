@@ -213,3 +213,19 @@ test("reveals only the relevant authored explanations when feedback is due", asy
     }
   }
 });
+
+test("sequential scoring accepts multi-answer sets and preserves order-independent retries", async context => {
+  const call = await connect(context);
+  const question = { prompt: "Pick two", choices: ["A", "B", "C"], correctChoiceIndices: [0, 2] };
+  for (const feedbackMode of ["immediate", "end"]) {
+    const created = await call("create_quiz", { topic: "Sets", questionCount: 1, questions: [question], feedbackMode });
+    const submit = choiceIds => call("submit_quiz_answer", {
+      attemptId: created._meta.attemptId, questionId: "question-1", choiceIds,
+    });
+    const first = await submit(["choice-3", "choice-1"]);
+    assert.deepEqual(first.structuredContent.progression.score, { correct: 1, total: 1 });
+    assert.deepEqual(await submit(["choice-1", "choice-3"]), first);
+    if (feedbackMode === "immediate") assert.equal(first.structuredContent.feedback.choiceFeedback.length, 2);
+    else assert.deepEqual(first.structuredContent.progression.review[0].correctChoices, ["A", "C"]);
+  }
+});

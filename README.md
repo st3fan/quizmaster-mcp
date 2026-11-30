@@ -27,7 +27,7 @@ Refresh the ChatGPT connection when switching modes. Dev mode advertises a stabl
 Run `npx @modelcontextprotocol/inspector`, select **Streamable HTTP**, and connect through the Inspector proxy to `http://127.0.0.1:8787/mcp`.
 
 1. List tools and verify that `create_quiz` points to the configured dev or release widget.
-2. Call `create_quiz` with a `topic`, a `questionCount` between 1 and 75, and a matching `questions` array. Each question takes a `prompt`, a list of `choices`, and a zero-based `correctChoiceIndex`. `feedbackMode` is optional and defaults to `immediate`. Set it to `end` when the learner asks for feedback at the end. The result contains the first question and an `attemptId` in `_meta`.
+2. Call `create_quiz` with a `topic`, a `questionCount` between 1 and 75, and a matching `questions` array. Each question takes a `prompt`, a list of `choices`, and either a zero-based `correctChoiceIndex` or a `correctChoiceIndices` array for multiple correct choices. `feedbackMode` is optional and defaults to `immediate`. Set it to `end` when the learner asks for feedback at the end. The result contains the first question and an `attemptId` in `_meta`.
 3. Call `quiz_page` with the widget’s `attemptId` to read its current page. Pass an optional `action` such as `{"kind":"go","page":2}`, `{"kind":"submit","page":2,"choiceId":"choice-1"}`, or `{"kind":"finish"}` on the last question.
 
 The one-question demo is still available through `show_quiz` and `submit_answer`. Run `npm test` to check input validation, scoring, and independent quiz attempts.
@@ -37,6 +37,8 @@ The one-question demo is still available through `show_quiz` and `submit_answer`
 Use a development connection supported by your ChatGPT workspace. OpenAI documents Secure MCP Tunnel and a reachable HTTPS `/mcp` endpoint. Start `./scripts/funnel.sh` alongside the server if you use Tailscale Funnel. Create or refresh the custom MCP server connection in ChatGPT so it discovers `create_quiz`. [Connect and test your plugin](https://developers.openai.com/plugins/deploy/connect-chatgpt)
 
 In a new conversation, select Quizmaster and ask **“Create a quiz with 5 questions about AWS S3.”** One widget shows the questions in order with a progress bar and question index. Finish the quiz to see the final score and review your answers. By default, each submission shows feedback and updates your running score. Add **“with feedback at the end”** to defer grading feedback until you finish.
+
+Ask for **“a quiz with both single-answer and pick-two questions”** to mix formats. A multiple-answer question shows how many boxes to check. Submitting the exact set earns one point, in any order. Feedback identifies selected correct answers, incorrect selections, and missed correct answers.
 
 Ask for a quiz by domain, for example **“Create an AWS SAA-C03 quiz with three questions in each of the four domains.”** Each question shows its domain below the quiz title. Final Score and saved results include the number correct out of the total for each domain, including skipped questions in the total.
 

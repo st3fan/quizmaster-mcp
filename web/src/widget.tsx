@@ -18,7 +18,7 @@ import {
   type QuizStart,
 } from "../../server/schemas/quiz.js";
 
-function AnswerContent({ label, correct, explanation }: { label: string; correct?: boolean; explanation?: string }) {
+function AnswerContent({ label, correct, explanation, missed }: { label: string; correct?: boolean; missed?: boolean; explanation?: string }) {
   return (
     <>
       <span className="choice-text">{label}
@@ -26,34 +26,36 @@ function AnswerContent({ label, correct, explanation }: { label: string; correct
       </span>
       {correct !== undefined && (
         <span className={`result-pill ${correct ? "result-correct" : "result-wrong"}`}>
-          {correct ? "Correct" : "Incorrect"}
+          {missed ? "Missed" : correct ? "Correct" : "Incorrect"}
         </span>
       )}
     </>
   );
 }
 
-function QuestionForm({ question, checkAnswer, locked = false, feedback, initialChoice = "", navigation, busy = false, actionLabel = "Check answer" }: {
+function QuestionForm({ question, checkAnswer, locked = false, feedback, initialChoices = [], navigation, busy = false, actionLabel = "Check answer" }: {
   question: Question;
-  checkAnswer: (choiceId: string) => Promise<string>;
+  checkAnswer: (choiceIds: string[]) => Promise<string>;
   locked?: boolean;
-  feedback?: Pick<QuizPage, "correctChoiceId" | "selectedExplanation" | "correctExplanation">;
-  initialChoice?: string;
+  feedback?: Pick<QuizPage, "choiceFeedback" | "correctChoiceId" | "selectedExplanation" | "correctExplanation">;
+  initialChoices?: string[];
   navigation?: ReactNode;
   busy?: boolean;
   actionLabel?: string;
 }) {
-  const [selectedChoice, setSelectedChoice] = useState(initialChoice);
+  const [selectedChoices, setSelectedChoices] = useState(initialChoices);
+  const required = question.selectionCount ?? 1;
+  const ready = selectedChoices.length === required;
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState("");
 
   async function submitAnswer() {
-    if (!selectedChoice || submitting || locked) return;
+    if (!ready || submitting || locked) return;
 
     setSubmitting(true);
     setMessage("");
     try {
-      setMessage(await checkAnswer(selectedChoice));
+      setMessage(await checkAnswer(selectedChoices));
     } catch {
       setMessage("Couldn’t check your answer. Please try again.");
     } finally {
@@ -64,34 +66,41 @@ function QuestionForm({ question, checkAnswer, locked = false, feedback, initial
   return (
     <>
       <fieldset disabled={submitting || locked || busy}>
-        <legend>{question.prompt}</legend>
+        <legend>{question.prompt}{required > 1 && <small className="selection-count">Select {required} answers</small>}</legend>
         <div className="choices">
-          {question.choices.map((choice) => (
-            <label className="choice" key={choice.id}>
-              <input
-                type="radio"
-                name="answer"
-                value={choice.id}
-                checked={selectedChoice === choice.id}
-                onChange={() => {
-                  setSelectedChoice(choice.id);
-                  setMessage("");
-                }}
-              />
-              <AnswerContent
-                label={choice.label}
-                correct={feedback?.correctChoiceId && (choice.id === selectedChoice || choice.id === feedback.correctChoiceId)
-                  ? choice.id === feedback.correctChoiceId : undefined}
-                explanation={choice.id === feedback?.correctChoiceId ? feedback.correctExplanation
-                  : choice.id === selectedChoice ? feedback?.selectedExplanation : undefined}
-              />
-            </label>
-          ))}
+          {question.choices.map((choice) => {
+            const selected = selectedChoices.includes(choice.id);
+            const detail = feedback?.choiceFeedback?.find(entry => entry.choiceId === choice.id);
+            return (
+              <label className="choice" key={choice.id}>
+                <input
+                  type={required > 1 ? "checkbox" : "radio"}
+                  name="answer"
+                  value={choice.id}
+                  checked={selected}
+                  onChange={event => {
+                    const checked = event.currentTarget.checked;
+                    setSelectedChoices(previous => required === 1 ? [choice.id] :
+                      checked ? [...previous, choice.id] : previous.filter(id => id !== choice.id));
+                    setMessage("");
+                  }}
+                />
+                <AnswerContent
+                  label={choice.label}
+                  correct={detail?.correct ?? (feedback?.correctChoiceId && (selected || choice.id === feedback.correctChoiceId)
+                    ? choice.id === feedback.correctChoiceId : undefined)}
+                  missed={detail?.correct && !detail.selected}
+                  explanation={detail?.explanation ?? (choice.id === feedback?.correctChoiceId ? feedback.correctExplanation
+                    : selected ? feedback?.selectedExplanation : undefined)}
+                />
+              </label>
+            );
+          })}
         </div>
       </fieldset>
       <div className="quiz-actions">
         {!locked && (
-          <button type="button" disabled={!selectedChoice || submitting || busy} onClick={submitAnswer}>
+          <button type="button" disabled={!ready || submitting || busy} onClick={submitAnswer}>
             {submitting ? "Submitting…" : actionLabel}
           </button>
         )}
@@ -112,7 +121,7 @@ function DemoQuiz({ app, question }: { app: App; question: Question }) {
     return feedbackSchema.parse(result.structuredContent).message;
   }
 
-  return <QuestionForm question={question} checkAnswer={checkAnswer} />;
+  return <QuestionForm question={question} checkAnswer={ids => checkAnswer(ids[0])} />;
 }
 
 type TopicQuizProps = {
@@ -286,15 +295,15 @@ function TopicQuiz({ app, quiz, attemptId, saved }: TopicQuizProps & { saved: Qu
       <QuestionForm
         key={question.id}
         question={question}
-        initialChoice={state.choiceId}
-        checkAnswer={choiceId => act({ kind: "submit", page, choiceId })}
-        locked={state.completed || !!state.choiceId}
+        initialChoices={state.choiceIds ?? (state.choiceId ? [state.choiceId] : [])}
+        checkAnswer={ids => act({ kind: "submit", page, ...(question.selectionCount ? { choiceIds: ids } : { choiceId: ids[0] }) })}
+        locked={state.completed || !!state.choiceId || !!state.choiceIds}
         feedback={state}
         navigation={navigation}
         busy={busy}
         actionLabel={feedbackAtEnd ? "Submit answer" : "Check answer"}
       />
-      {state.completed && !state.choiceId && <p>Skipped</p>}
+      {state.completed && !state.choiceId && !state.choiceIds && <p>Skipped</p>}
       {error && <p role="alert">{error}</p>}
     </>
   );

@@ -1,6 +1,6 @@
 import { randomInt, randomUUID } from "node:crypto";
 import { MongoClient, MongoServerError, type Collection, type Filter } from "mongodb";
-import { attemptLimit, buildAttempt, gradeAnswer, inactivityWindowMs, initialQuestion, reviewChoice, type Attempt } from "../services/quiz-attempts.js";
+import { attemptLimit, buildAttempt, gradeAnswer, inactivityWindowMs, initialQuestion, multipleChoiceFeedback, reviewChoice, sameSelection, type Attempt } from "../services/quiz-attempts.js";
 import type { CreateQuizInput, PageAction, QuizAnswerInput, QuizPage } from "../schemas/quiz.js";
 
 interface StoredAttempt extends Attempt {
@@ -38,13 +38,15 @@ function renderPage(record: StoredAttempt, page: number): QuizPage {
   return {
     page, completed: !!record.completedAt, answered: record.answers.length,
     categoryScores: page > record.questions.length && record.completedAt ? categoryScores(record) : undefined,
-    question: item?.question, choiceId: answer?.choiceId,
+    question: item?.question, choiceId: answer?.choiceId, choiceIds: answer?.choiceIds,
     ...(reveal && { tally: { correct, wrong: record.answers.length - correct } }),
-    ...(item && reveal && (record.completedAt || answer) && {
+    ...(item && reveal && (record.completedAt || answer) && (item.correctChoices ? {
+      choiceFeedback: multipleChoiceFeedback(item, answer?.choiceIds ?? []),
+    } : {
       correctChoiceId: item.correctChoice.id,
       correctExplanation: item.explanations?.[item.correctChoice.id],
       selectedExplanation: answer?.review.selectedExplanation,
-    }),
+    })),
     summary: record.summary, summaryPendingUntil: record.summaryRequest?.expiresAt.toISOString(),
   };
 }
@@ -98,13 +100,13 @@ export class History {
     throw new Error("Too many quizzes are open. Please try again later.");
   }
 
-  async submit({ attemptId, questionId, choiceId }: QuizAnswerInput) {
+  async submit({ attemptId, questionId, ...selection }: QuizAnswerInput) {
     for (;;) {
       const record = await this.records.findOne({ _id: attemptId, purgeAt: { $gt: new Date() } });
       if (!record) throw new Error("Quiz unavailable.");
       const index = record.answers.length;
       if (record.page !== undefined) throw new Error("Continue this quiz in the current widget.");
-      const result = gradeAnswer(record, questionId, choiceId);
+      const result = gradeAnswer(record, questionId, selection);
       if (record.answers.length === index) return result;
       const now = new Date();
       const completed = result.progression.kind === "complete";
@@ -148,11 +150,11 @@ export class History {
         const questionId = item.question.id;
         const previous = record.answers.find(answer => answer.questionId === questionId);
         if (!previous) {
-          const answer = { questionId, choiceId: action.choiceId, review: reviewChoice(item, action.choiceId) };
+          const answer = { questionId, ...(action.choiceIds ? { choiceIds: action.choiceIds } : { choiceId: action.choiceId }), review: reviewChoice(item, action) };
           const updated = await this.records.updateOne(filter, { $push: { answers: answer }, $set: { page }, $max: activeDeadline(now) });
           if (!updated.matchedCount) continue;
           record.answers.push(answer);
-        } else if (previous.choiceId !== action.choiceId) throw new Error("This question already has a scored answer.");
+        } else if (!sameSelection(previous, action)) throw new Error("This question already has a scored answer.");
       }
       if (target !== page) {
         const updated = await this.records.updateOne(filter, { $set: { page: target }, ...(!record.completedAt && { $max: activeDeadline(now) }) });
@@ -211,8 +213,11 @@ export class History {
       const answers = record.questions.map(item =>
         record.answers.find(answer => answer.questionId === item.question.id)?.review ?? {
           ...(item.question.category && { category: item.question.category }),
-          prompt: item.question.prompt, selectedChoice: null, correctChoice: item.correctChoice.label,
-          skipped: true, correct: false, correctExplanation: item.explanations?.[item.correctChoice.id],
+          prompt: item.question.prompt, skipped: true, correct: false,
+          ...(item.correctChoices ? {
+            selectedChoices: [], correctChoices: item.correctChoices.map(choice => choice.label),
+            choiceFeedback: multipleChoiceFeedback(item, []),
+          } : { selectedChoice: null, correctChoice: item.correctChoice.label, correctExplanation: item.explanations?.[item.correctChoice.id] }),
         });
       return { resultId: record.resultId, topic: record.topic, completedAt: record.completedAt!.toISOString(),
         categoryScores: categoryScores(record),
