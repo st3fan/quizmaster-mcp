@@ -13,6 +13,8 @@ import {
 } from "../schemas/quiz.js";
 import { QuizAttempts } from "../services/quiz-attempts.js";
 
+import type { History } from "../storage/history.js";
+
 const question: Question = {
   id: "saturn-moon",
   prompt: "Which of these moons orbits Saturn?",
@@ -26,7 +28,7 @@ const question: Question = {
 const correctChoiceId = "titan";
 const attempts = new QuizAttempts();
 
-export function registerQuizTools(server: McpServer, widgetUri: string) {
+export function registerQuizTools(server: McpServer, widgetUri: string, history?: History) {
   const annotations = { readOnlyHint: true, openWorldHint: false };
 
   registerAppTool(server, "show_quiz", {
@@ -68,20 +70,37 @@ export function registerQuizTools(server: McpServer, widgetUri: string) {
     };
   });
 
+  if (history) {
+    server.registerTool("get_quiz_results", {
+      title: "Read completed quiz results",
+      description: "Use for follow-up discussions about quiz performance. Supply result references from relevant create_quiz responses, up to 10 per call. Only completed, retained quizzes are returned. An optional topic matches a literal substring ignoring case.",
+      annotations,
+      inputSchema: z.strictObject({
+        resultIds: z.array(z.uuid()).min(1).max(10),
+        topic: z.string().trim().min(1).max(120).optional(),
+      }),
+    }, async ({ resultIds, topic }) => {
+      const results = await history.results(resultIds, topic);
+      return { structuredContent: results, content: [{ type: "text",
+        text: results.quizzes.length ? `Found ${results.quizzes.length} completed quizzes.` : "No matching completed quizzes." }] };
+    });
+  }
+
   const attemptAnnotations = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
 
   registerAppTool(server, "create_quiz", {
     title: "Create a topic-based quiz",
     description: "When the user asks for a quiz on a topic, generate distinct multiple-choice questions and their answer key as arguments. Match the requested topic, question count, and feedback timing. Create the entire quiz in one call and present the questions through the resulting interactive widget.",
     inputSchema: createQuizSchema,
-    outputSchema: quizStartSchema,
+    outputSchema: quizStartSchema.extend({ resultId: z.uuid().optional() }),
     annotations: { ...attemptAnnotations, idempotentHint: false },
     _meta: { ui: { resourceUri: widgetUri } },
   }, async (input) => {
-    const { attemptId, start } = attempts.create(input);
+    const created = history ? await history.create(input) : attempts.create(input);
+    const { attemptId, start } = created;
     return {
-      content: [{ type: "text", text: `Created a quiz on ${start.topic} with ${start.questionCount} ${start.questionCount === 1 ? "question" : "questions"}.` }],
-      structuredContent: start,
+      content: [{ type: "text", text: `Created a quiz on ${start.topic} with ${start.questionCount} questions.${"resultId" in created ? ` Result reference for get_quiz_results: ${created.resultId}` : ""}` }],
+      structuredContent: { ...start, ...("resultId" in created && { resultId: created.resultId }) },
       _meta: { attemptId },
     };
   });
@@ -94,7 +113,7 @@ export function registerQuizTools(server: McpServer, widgetUri: string) {
     annotations: { ...attemptAnnotations, idempotentHint: true },
     _meta: { ui: { resourceUri: widgetUri, visibility: ["app"] } },
   }, async (input) => {
-    const result = attempts.submit(input);
+    const result = history ? await history.submit(input) : attempts.submit(input);
     const message = result.feedback?.message ?? (result.progression.kind === "complete" ? "Quiz complete." : "Answer recorded.");
     return {
       content: [{ type: "text", text: message }],

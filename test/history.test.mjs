@@ -1,0 +1,39 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { test } from "node:test";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+
+test("discusses completed quizzes using only their read references", { skip: !process.env.QUIZ_TEST_MCP_URL }, async t => {
+  const client = new Client({ name: "history-test", version: "1" });
+  await client.connect(new StreamableHTTPClientTransport(new URL(process.env.QUIZ_TEST_MCP_URL)));
+  t.after(() => client.close());
+  const call = (name, args) => client.callTool({ name, arguments: args });
+  const read = async resultIds => (await call("get_quiz_results", { resultIds, topic: "cheese" })).structuredContent;
+  const references = [];
+  for (const [index, topic] of ["Cheese origins", "Cheesemaking", "Astronomy"].entries()) {
+    const created = await call("create_quiz", { topic, questionCount: 3, feedbackMode: index ? "end" : "immediate",
+      questions: ["First", "Second", "Third"].map(prompt => ({ prompt, choices: ["A", "B"], correctChoiceIndex: 0 })) });
+    const { resultId } = created.structuredContent;
+    const { attemptId } = created._meta;
+    references.push(resultId);
+    assert.notEqual(attemptId, resultId);
+    assert.deepEqual((await read([resultId])).quizzes, []);
+    for (const number of [1, 2, 3]) {
+      const args = { attemptId, questionId: `question-${number}`, choiceId: number === 3 ? "choice-2" : "choice-1" };
+      const [first, retry] = await Promise.all([call("submit_quiz_answer", args), call("submit_quiz_answer", args)]);
+      assert.ok(!first.isError);
+      assert.deepEqual(first.structuredContent, retry.structuredContent);
+    }
+    assert.deepEqual((await read([attemptId])).quizzes, []);
+  }
+  const { quizzes } = await read(references);
+  assert.equal(quizzes.length, 2);
+  for (const quiz of quizzes) {
+    assert.deepEqual(quiz.score, { correct: 2, total: 3 });
+    assert.deepEqual(quiz.answers[2], { prompt: "Third", selectedChoice: "B", correctChoice: "A", correct: false });
+  }
+  assert.equal((await read([references[0]])).quizzes.length, 1);
+  assert.deepEqual((await read([randomUUID()])).quizzes, []);
+  assert.ok((await call("get_quiz_results", { topic: "cheese" })).isError);
+});

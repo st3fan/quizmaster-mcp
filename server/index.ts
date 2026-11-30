@@ -5,6 +5,12 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { registerQuizTools } from "./tools/quiz.js";
 
+import { MongoClient } from "mongodb";
+import { History } from "./storage/history.js";
+
+const database = new MongoClient(process.env.MONGODB_URI ?? "mongodb://127.0.0.1:27017/quizmaster");
+const history = await History.open(database, Number(process.env.HISTORY_RETENTION_DAYS ?? 30));
+
 const widgetUri = "ui://widget/quiz.html";
 const widgetScript = readFileSync(new URL("../../web/dist/widget.js", import.meta.url), "utf8");
 const widgetStyles = readFileSync(new URL("../../web/dist/widget.css", import.meta.url), "utf8");
@@ -28,7 +34,7 @@ function createQuizServer() {
   registerAppResource(server, "quiz-widget", widgetUri, {}, async () => ({
     contents: [{ uri: widgetUri, mimeType: RESOURCE_MIME_TYPE, text: widgetHtml }],
   }));
-  registerQuizTools(server, widgetUri);
+  registerQuizTools(server, widgetUri, history);
 
   return server;
 }

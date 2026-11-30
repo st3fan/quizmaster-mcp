@@ -9,7 +9,7 @@ import type {
 } from "../schemas/quiz.js";
 
 const attemptLifetimeMs = 30 * 60_000;
-const attemptLimit = 100;
+export const attemptLimit = 100;
 
 type GradedAnswer = {
   questionId: string;
@@ -18,7 +18,7 @@ type GradedAnswer = {
   result: QuizAnswerResult;
 };
 
-type Attempt = {
+export type Attempt = {
   feedbackMode: QuizStart["feedbackMode"];
   questions: { question: Question; correctChoice: Question["choices"][number] }[];
   answers: GradedAnswer[];
@@ -37,26 +37,10 @@ export class QuizAttempts {
       throw new Error("Too many quizzes are open. Please try again later.");
     }
 
-    const questions = input.questions.map(({ prompt, choices, correctChoiceIndex }, index) => {
-      const options = choices.map((label, optionIndex) => ({ id: `choice-${optionIndex + 1}`, label }));
-      return {
-        question: { id: `question-${index + 1}`, prompt, choices: options },
-        correctChoice: options[correctChoiceIndex],
-      };
-    });
+    const attempt = buildAttempt(input, now);
     const attemptId = randomUUID();
-    const feedbackMode = input.feedbackMode ?? "end";
-    this.attempts.set(attemptId, { feedbackMode, questions, answers: [], expiresAt: now + attemptLifetimeMs });
-
-    return {
-      attemptId,
-      start: {
-        topic: input.topic,
-        questionCount: questions.length,
-        feedbackMode,
-        current: { number: 1, question: questions[0].question },
-      },
-    };
+    this.attempts.set(attemptId, attempt);
+    return { attemptId, start: initialQuestion(input, attempt) };
   }
 
   submit({ attemptId, questionId, choiceId }: QuizAnswerInput): QuizAnswerResult {
@@ -66,52 +50,72 @@ export class QuizAttempts {
       throw new Error("This quiz is no longer available. Ask ChatGPT to create a new quiz.");
     }
 
-    const previous = attempt.answers.find((answer) => answer.questionId === questionId);
-    if (previous) {
-      if (previous.choiceId === choiceId) return previous.result;
-      throw new Error("This question already has a scored answer.");
-    }
-
-    const index = attempt.answers.length;
-    const current = attempt.questions[index];
-    if (current?.question.id !== questionId) {
-      throw new Error("Answer the current question before continuing.");
-    }
-    const selectedChoice = current.question.choices.find(({ id }) => id === choiceId);
-    if (!selectedChoice) {
-      throw new Error("Unknown answer choice.");
-    }
-
-    const correct = choiceId === current.correctChoice.id;
-    const review = {
-      prompt: current.question.prompt,
-      selectedChoice: selectedChoice.label,
-      correctChoice: current.correctChoice.label,
-      correct,
-    };
-    const next = attempt.questions[index + 1];
-    const correctCount = attempt.answers.filter((answer) => answer.review.correct).length + Number(correct);
-    const result: QuizAnswerResult = {
-      progression: next ? {
-        kind: "next",
-        next: { number: index + 2, question: next.question },
-      } : {
-        kind: "complete",
-        score: { correct: correctCount, total: attempt.questions.length },
-      },
-    };
-    if (attempt.feedbackMode === "immediate") {
-      const message = correct ? "Correct!" : `Incorrect. The correct answer is ${review.correctChoice}.`;
-      result.feedback = {
-        correct,
-        message,
-        tally: { correct: correctCount, wrong: index + 1 - correctCount },
-      };
-    } else if (result.progression.kind === "complete") {
-      result.progression.review = [...attempt.answers.map((answer) => answer.review), review];
-    }
-
-    attempt.answers.push({ questionId, choiceId, review, result });
-    return result;
+    return gradeAnswer(attempt, questionId, choiceId);
   }
+}
+
+export function buildAttempt(input: CreateQuizInput, now: number): Attempt {
+  const questions = input.questions.map(({ prompt, choices, correctChoiceIndex }, index) => {
+    const options = choices.map((label, optionIndex) => ({ id: `choice-${optionIndex + 1}`, label }));
+    return {
+      question: { id: `question-${index + 1}`, prompt, choices: options },
+      correctChoice: options[correctChoiceIndex],
+    };
+  });
+  return { questions, feedbackMode: input.feedbackMode ?? "end", answers: [], expiresAt: now + attemptLifetimeMs };
+}
+
+export function initialQuestion(input: CreateQuizInput, attempt: Attempt): QuizStart {
+  return { topic: input.topic, questionCount: attempt.questions.length, feedbackMode: attempt.feedbackMode,
+    current: { number: 1, question: attempt.questions[0].question } };
+}
+
+export function gradeAnswer(attempt: Attempt, questionId: string, choiceId: string): QuizAnswerResult {
+  const previous = attempt.answers.find((answer) => answer.questionId === questionId);
+  if (previous) {
+    if (previous.choiceId === choiceId) return previous.result;
+    throw new Error("This question already has a scored answer.");
+  }
+
+  const index = attempt.answers.length;
+  const current = attempt.questions[index];
+  if (current?.question.id !== questionId) {
+    throw new Error("Answer the current question before continuing.");
+  }
+  const selectedChoice = current.question.choices.find(({ id }) => id === choiceId);
+  if (!selectedChoice) {
+    throw new Error("Unknown answer choice.");
+  }
+
+  const correct = choiceId === current.correctChoice.id;
+  const review = {
+    prompt: current.question.prompt,
+    selectedChoice: selectedChoice.label,
+    correctChoice: current.correctChoice.label,
+    correct,
+  };
+  const next = attempt.questions[index + 1];
+  const correctCount = attempt.answers.filter((answer) => answer.review.correct).length + Number(correct);
+  const result: QuizAnswerResult = {
+    progression: next ? {
+      kind: "next",
+      next: { number: index + 2, question: next.question },
+    } : {
+      kind: "complete",
+      score: { correct: correctCount, total: attempt.questions.length },
+    },
+  };
+  if (attempt.feedbackMode === "immediate") {
+    const message = correct ? "Correct!" : `Incorrect. The correct answer is ${review.correctChoice}.`;
+    result.feedback = {
+      correct,
+      message,
+      tally: { correct: correctCount, wrong: index + 1 - correctCount },
+    };
+  } else if (result.progression.kind === "complete") {
+    result.progression.review = [...attempt.answers.map((answer) => answer.review), review];
+  }
+
+  attempt.answers.push({ questionId, choiceId, review, result });
+  return result;
 }

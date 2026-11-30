@@ -4,7 +4,7 @@ A ChatGPT widget for short, topic-based multiple-choice quizzes. Quizmaster grad
 
 ## Run locally
 
-Use Node.js 22 or a newer LTS release and npm.
+Use Node.js 22 or a newer LTS release, npm, and a running MongoDB database. For a standalone Node process, set `MONGODB_URI` to a connection URI including a database name (default `mongodb://127.0.0.1:27017/quizmaster`). Docker Compose starts its own internal MongoDB service.
 
 ```sh
 npm ci
@@ -34,4 +34,6 @@ In a new conversation, select Quizmaster and ask **“Create a quiz with 5 quest
 
 Select the fullscreen icon to enlarge the quiz when your MCP Apps host offers it. In fullscreen, the icon switches to **Exit fullscreen** when the host supports returning to the inline view.
 
-ChatGPT creates the questions and answer key. Quizmaster holds an attempt in memory for up to 30 minutes, and restarting the server clears it.
+ChatGPT creates the questions and answer key. Active attempts expire after 30 minutes. Completed topic quizzes survive container rebuilds on the MongoDB volume and expire after 30 days by default. Set `HISTORY_RETENTION_DAYS` to change the retention of newly completed quizzes.
+
+After completing two quizzes in the same chat, ask “How is my cheese knowledge?” ChatGPT can call `get_quiz_results` with the result references from quiz creation and inspect your answers and scores. Anyone with a result reference can read that completed quiz until expiry. In another chat, supply the references you want to discuss. History lookup requires at least one reference.
