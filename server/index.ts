@@ -49,7 +49,14 @@ const devHtml = devOrigin && `<!doctype html>
 </html>`;
 
 function createQuizServer() {
-  const server = new McpServer({ name: "quizmaster-mcp", version: "0.1.0" });
+  const server = new McpServer({ name: "quizmaster-mcp", version: "0.1.0" }, {
+    instructions: [
+      "When authoring a practice exam, identify the target exam and version from the request, conversation, or course syllabus. If a course clearly maps to one exam, use it. If several plausible targets would change the quiz materially, ask one focused question before creating it.",
+      "Use a supplied exam guide or syllabus, or use available search tools to consult the current official provider guide for that version. Check question count, duration, response types, domains and weights, scoring rules, and passing standard. Cite the source in the conversation. If details cannot be verified, say which are unknown. For a course without a published exam format, use its learning objectives and identify the format as a practice approximation.",
+      "Write original questions. For a full practice exam, use the published length up to the tool limit. Allocate whole questions to approximate published domain weights and match supported response types. Respect explicit requests for length, topics, domain counts, and feedback timing. Use end feedback for an exam simulation unless the learner requests otherwise. Ordinary topic quizzes default to immediate feedback.",
+      "Briefly explain relevant differences in the quiz introduction. Quizmaster is untimed and scores every question as one point for an exact match. Distinguish this raw practice score from the official grading method. Do not invent an unpublished question-type mix, convert a scaled passing score into a raw percentage, or claim to simulate unsupported formats.",
+    ].join("\n\n"),
+  });
 
   if (devHtml && devOrigin) {
     registerAppResource(server, "quiz-widget-dev", devUri, {}, async () => ({

@@ -124,6 +124,10 @@ test("exam-length quizzes use the advertised limits through completion and revie
   await client.connect(new StreamableHTTPClientTransport(new URL(process.env.QUIZ_TEST_MCP_URL)));
   t.after(() => client.close());
   const create = (await client.listTools()).tools.find(tool => tool.name === "create_quiz");
+  assert.match(client.getInstructions(), /official provider guide/i);
+  assert.match(client.getInstructions(), /raw practice score/i);
+  assert.match(create.description, /practice exams/i);
+  assert.match(create.inputSchema.properties.feedbackMode.description, /end for exam simulations/i);
   assert.equal(create.inputSchema.properties.questionCount.maximum, 75);
   assert.equal(create.inputSchema.properties.questions.maxItems, 75);
   const call = async (name, args) => {

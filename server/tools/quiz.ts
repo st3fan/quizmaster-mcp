@@ -117,8 +117,12 @@ export function registerQuizTools(server: McpServer, widgetUri: string, history?
   const attemptAnnotations = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
 
   registerAppTool(server, "create_quiz", {
-    title: "Create a topic-based quiz",
-    description: "When the user asks for a quiz on a topic, generate distinct multiple-choice questions and their answer key as arguments. By default, populate explanations on every question with one short reason per choice, in choice order. Explain why the correct choice is right and why each distractor is wrong. Omit explanations if the user asks to skip them. A quiz may mix single-answer and multiple-answer questions. Use correctChoiceIndex for one correct answer or correctChoiceIndices for a pick-two or pick-more question. Match the requested topic and question count. When domains or categories are requested, set category on each question using consistent domain names and supply the requested number of questions per domain. Omit feedbackMode for the default immediate feedback after each submission. Set feedbackMode to end only when the user asks for feedback at the end. Create the entire quiz in one call and present the questions through the resulting interactive widget.",
+    title: "Create a quiz or practice exam",
+    description: [
+      "Create the entire interactive quiz in one call with original questions and answer keys. Include a reason per choice by default unless the learner asks to skip explanations.",
+      "For practice exams, identify the exam/version from the conversation. Before calling, consult the supplied syllabus or current official guide using available search tools. Follow the server’s exam authoring instructions and cite the source in chat. If the format is unknown, describe the approximation.",
+      "Match the learner’s requested length, topics, domain counts, and feedback mode. Otherwise use the published length and domain weights for a full exam, within the question limit. Use consistent category names and match supported single- and multiple-answer formats. Use end feedback for exam simulations and immediate feedback for ordinary quizzes.",
+    ].join(" "),
     inputSchema: createQuizSchema,
     outputSchema: quizStartSchema.extend({ resultId: z.uuid().optional() }),
     annotations: { ...attemptAnnotations, idempotentHint: false },
