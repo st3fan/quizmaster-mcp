@@ -38,8 +38,6 @@ Use a development connection supported by your ChatGPT workspace. OpenAI documen
 
 In a new conversation, select Quizmaster and ask **“Create a quiz with 5 questions about AWS S3.”** One widget shows the questions in order with a progress bar and question index. Finish the quiz to see the final score and review your answers. Add **“with immediate feedback”** to check each answer before advancing and see your running correct and wrong counts.
 
-Select the fullscreen icon to enlarge the quiz when your MCP Apps host offers it. In fullscreen, the icon switches to **Exit fullscreen** when the host supports returning to the inline view.
-
 ChatGPT creates the questions and answer key. Quizmaster asks ChatGPT to write a reason for each choice by default. Ask for **“a quiz without explanations”** to skip them. The widget explains the correct answer and, when applicable, the selected wrong answer when feedback is due.
 
 Reloading the original quiz widget resumes at the first unanswered question. A completed attempt reopens at the final score, including the answer review in deferred-feedback mode.
