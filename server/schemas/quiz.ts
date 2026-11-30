@@ -81,7 +81,9 @@ const quizReviewAnswerSchema = z.object({
 });
 
 export const quizAnswerResultSchema = z.object({
-  feedback: feedbackSchema.optional(),
+  feedback: feedbackSchema.extend({
+    tally: z.object({ correct: z.number().int().nonnegative(), wrong: z.number().int().nonnegative() }),
+  }).optional(),
   progression: z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("next"), next: quizQuestionSchema }),
     z.object({
@@ -90,6 +92,12 @@ export const quizAnswerResultSchema = z.object({
       review: z.array(quizReviewAnswerSchema).min(1).max(10).optional(),
     }),
   ]),
+});
+
+export const resumeQuizSchema = z.object({
+  current: quizQuestionSchema,
+  tally: z.object({ correct: z.number().int().nonnegative(), wrong: z.number().int().nonnegative() }).optional(),
+  completed: quizAnswerResultSchema.optional(),
 });
 
 export type CreateQuizInput = z.infer<typeof createQuizSchema>;

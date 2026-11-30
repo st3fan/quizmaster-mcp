@@ -15,11 +15,11 @@ ChatGPT is the primary target. Follow OpenAI's official plugin development guide
 | Schemas | Zod for schema definition and validation |
 | UI | React 19, with OpenAI Apps SDK UI (`@openai/apps-sdk-ui`) where applicable |
 | UI bundling | esbuild |
-| Persistence | SQLite |
+| Persistence | MongoDB |
 | Packaging and deployment | Docker image built from the repository and run with Docker Compose |
 | Validation | MCP Inspector for local development and testing, and ChatGPT for end-to-end integration testing |
 
-OpenAI's TypeScript server examples and React UI guide provide the integration patterns. SQLite and Docker Compose are project choices for persistence and deployment.
+OpenAI's TypeScript server examples and React UI guide provide the integration patterns. MongoDB and Docker Compose are project choices for persistence and deployment.
 
 ## Architecture and layout
 
@@ -34,7 +34,7 @@ Adapt OpenAI's MCP server and UI quickstart to establish a working integration w
 
 ## Open decisions
 
-- SQLite access library and migrations.
+- MongoDB schema evolution.
 - Unit and integration testing frameworks.
 - Authentication and authorization.
 - Production hosting.

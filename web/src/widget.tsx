@@ -2,9 +2,10 @@ import {
   App,
   applyDocumentTheme,
   applyHostStyleVariables,
+  type McpUiDisplayMode,
   type McpUiHostContext,
 } from "@modelcontextprotocol/ext-apps";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import {
   feedbackSchema,
@@ -12,16 +13,18 @@ import {
   quizAnswerResultSchema,
   quizAttemptMetaSchema,
   quizStartSchema,
+  resumeQuizSchema,
   type Question,
   type QuizAnswerResult,
   type QuizReviewAnswer,
   type QuizStart,
 } from "../../server/schemas/quiz.js";
 
-function QuestionForm({ question, checkAnswer, locked = false, actionLabel = "Check answer" }: {
+function QuestionForm({ question, checkAnswer, locked = false, correct, actionLabel = "Check answer" }: {
   question: Question;
   checkAnswer: (choiceId: string) => Promise<string>;
   locked?: boolean;
+  correct?: boolean;
   actionLabel?: string;
 }) {
   const [selectedChoice, setSelectedChoice] = useState("");
@@ -59,7 +62,12 @@ function QuestionForm({ question, checkAnswer, locked = false, actionLabel = "Ch
                   setMessage("");
                 }}
               />
-              {choice.label}
+              <span className="choice-text">{choice.label}</span>
+              {correct !== undefined && selectedChoice === choice.id && (
+                <span className={`result-pill ${correct ? "result-correct" : "result-wrong"}`} aria-hidden="true">
+                  {correct ? "Correct" : "Incorrect"}
+                </span>
+              )}
             </label>
           ))}
         </div>
@@ -69,7 +77,7 @@ function QuestionForm({ question, checkAnswer, locked = false, actionLabel = "Ch
           {submitting ? "Submitting…" : actionLabel}
         </button>
       )}
-      <p className="feedback" role="status">{message}</p>
+      <p className={correct ? "visually-hidden" : "feedback"} role="status">{message}</p>
     </>
   );
 }
@@ -122,9 +130,47 @@ function QuizReview({ answers }: { answers: QuizReviewAnswer[] }) {
   );
 }
 
-function TopicQuiz({ app, quiz, attemptId }: { app: App; quiz: QuizStart; attemptId: string }) {
-  const [current, setCurrent] = useState(quiz.current);
-  const [grade, setGrade] = useState<QuizAnswerResult>();
+type TopicQuizProps = {
+  app: App;
+  quiz: QuizStart;
+  attemptId: string;
+  viewControl: ReactNode;
+};
+
+type SavedQuiz = ReturnType<typeof resumeQuizSchema.parse>;
+
+function ResumeQuiz(props: TopicQuizProps) {
+  const { app, attemptId } = props;
+  const [saved, setSaved] = useState<SavedQuiz>();
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      try {
+        const result = await app.callServerTool({ name: "resume_quiz", arguments: { attemptId } });
+        if (!active) return;
+        if (result.isError) {
+          const detail = result.content.find(item => item.type === "text");
+          setError(detail?.text ?? "This quiz is unavailable.");
+          return;
+        }
+        setSaved(resumeQuizSchema.parse(result.structuredContent));
+      } catch {
+        if (active) setError("Couldn’t load saved progress. Reload to try again.");
+      }
+    }
+    void load();
+    return () => { active = false; };
+  }, [app, attemptId]);
+  if (error) return <p role="alert">{error}</p>;
+  if (!saved) return <p role="status">Loading quiz…</p>;
+  return <TopicQuiz {...props} saved={saved} />;
+}
+
+function TopicQuiz({ app, quiz, attemptId, viewControl, saved }: TopicQuizProps & { saved: SavedQuiz }) {
+  const [current, setCurrent] = useState(saved.current);
+  const [grade, setGrade] = useState<QuizAnswerResult | undefined>(saved.completed);
+  const [tally, setTally] = useState(saved.tally ?? { correct: 0, wrong: 0 });
   const feedbackAtEnd = quiz.feedbackMode === "end";
 
   async function checkAnswer(choiceId: string) {
@@ -143,23 +189,45 @@ function TopicQuiz({ app, quiz, attemptId }: { app: App; quiz: QuizStart; attemp
       return "";
     }
     setGrade(answer);
+    if (answer.feedback) setTally(answer.feedback.tally);
     return answer.feedback?.message ?? "";
   }
 
   const progression = grade?.progression;
   const review = progression?.kind === "complete" ? progression.review : undefined;
+  const answeredQuestions = current.number - 1 + Number(grade !== undefined);
   return (
     <>
       <header className="quiz-heading">
-        <p aria-live="polite">{review ? "Quiz complete" : `Question ${current.number} of ${quiz.questionCount}`}</p>
+        <div className="quiz-status-row">
+          <div className="quiz-progress">
+            <progress className="quiz-progress-bar" aria-label="Questions answered" value={answeredQuestions} max={quiz.questionCount} />
+            <p className="quiz-index" aria-live="polite">
+              <span className="visually-hidden">{review ? "Quiz complete" : `Question ${current.number} of ${quiz.questionCount}`}</span>
+              <span aria-hidden="true">{current.number} / {quiz.questionCount}</span>
+            </p>
+            {!feedbackAtEnd && (
+              <div className="quiz-tally" role="group" aria-label="Running score" aria-live="polite" aria-atomic="true">
+                <span className="result-pill result-wrong">
+                  <span aria-hidden="true">×</span> {tally.wrong}<span className="visually-hidden"> wrong</span>
+                </span>
+                <span className="result-pill result-correct">
+                  <span aria-hidden="true">✓</span> {tally.correct}<span className="visually-hidden"> correct</span>
+                </span>
+              </div>
+            )}
+          </div>
+          {viewControl}
+        </div>
         <h2>{quiz.topic}</h2>
       </header>
-      {!review && (
+      {!review && !saved.completed && (
         <QuestionForm
           key={current.question.id}
           question={current.question}
           checkAnswer={checkAnswer}
           locked={!!grade}
+          correct={grade?.feedback?.correct}
           actionLabel={feedbackAtEnd ? "Submit answer" : "Check answer"}
         />
       )}
@@ -190,13 +258,22 @@ function Widget() {
   const [app, setApp] = useState<App>();
   const [content, setContent] = useState<WidgetContent>();
   const [error, setError] = useState("");
+  const [displayMode, setDisplayMode] = useState<McpUiDisplayMode>("inline");
+  const [availableDisplayModes, setAvailableDisplayModes] = useState<McpUiDisplayMode[]>([]);
+  const [changingView, setChangingView] = useState(false);
+  const [viewError, setViewError] = useState("");
 
   useEffect(() => {
-    const bridge = new App({ name: "Quizmaster widget", version: "0.1.0" });
+    const bridge = new App(
+      { name: "Quizmaster widget", version: "0.1.0" },
+      { availableDisplayModes: ["inline", "fullscreen"] },
+    );
 
     function applyHostContext(context?: McpUiHostContext) {
       if (context?.theme) applyDocumentTheme(context.theme);
       if (context?.styles?.variables) applyHostStyleVariables(context.styles.variables);
+      if (context?.displayMode) setDisplayMode(context.displayMode);
+      if (context?.availableDisplayModes) setAvailableDisplayModes(context.availableDisplayModes);
     }
 
     bridge.onhostcontextchanged = applyHostContext;
@@ -234,12 +311,51 @@ function Widget() {
   if (error) return <p role="alert">{error}</p>;
   if (!app || !content) return <p role="status">Loading quiz…</p>;
 
+  const isFullscreen = displayMode === "fullscreen";
+  const nextMode = isFullscreen ? "inline" : "fullscreen";
+  const viewLabel = isFullscreen ? "Exit fullscreen" : "Enter fullscreen";
+  const changeView = async () => {
+    setViewError("");
+    setChangingView(true);
+    try {
+      const { mode } = await app.requestDisplayMode({ mode: nextMode });
+      setDisplayMode(mode);
+      if (mode !== nextMode) setViewError("This view is unavailable.");
+    } catch {
+      setViewError("Couldn’t switch views.");
+    } finally {
+      setChangingView(false);
+    }
+  };
+  const viewControl = availableDisplayModes.includes(nextMode) && (
+    <div className="quiz-view-control">
+      <button
+        type="button"
+        className="quiz-view-button"
+        aria-label={viewLabel}
+        title={viewLabel}
+        disabled={changingView}
+        onClick={changeView}
+      >
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d={isFullscreen
+            ? "M4 9h5V4m11 5h-5V4M4 15h5v5m11-5h-5v5"
+            : "M9 4H4v5m11-5h5v5M9 20H4v-5m11 5h5v-5"} />
+        </svg>
+      </button>
+      {viewError && <span className="quiz-view-error" role="status">{viewError}</span>}
+    </div>
+  );
+
   return (
-    <main>
+    <main className="quiz-widget" data-display-mode={displayMode}>
       {content.kind === "quiz" ? (
-        <TopicQuiz key={content.attemptId} app={app} quiz={content.quiz} attemptId={content.attemptId} />
+        <ResumeQuiz key={content.attemptId} app={app} quiz={content.quiz} attemptId={content.attemptId} viewControl={viewControl} />
       ) : (
-        <DemoQuiz key={content.question.id} app={app} question={content.question} />
+        <>
+          {viewControl && <div className="demo-view-row">{viewControl}</div>}
+          <DemoQuiz key={content.question.id} app={app} question={content.question} />
+        </>
       )}
     </main>
   );
