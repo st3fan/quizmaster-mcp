@@ -1,5 +1,7 @@
 # Quizmaster MCP
 
+![A yellow pencil rests across vintage multiple-choice answer sheets stamped “Quizmaster MCP”.](docs/assets/quizmaster-banner.webp)
+
 A ChatGPT widget for short, topic-based multiple-choice quizzes. Quizmaster grades each answer on the MCP server and shows the final score in the widget.
 
 ## Run locally
