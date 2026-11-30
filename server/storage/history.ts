@@ -1,6 +1,6 @@
 import { randomInt, randomUUID } from "node:crypto";
 import { MongoClient, MongoServerError, type Collection, type Filter } from "mongodb";
-import { attemptLimit, buildAttempt, gradeAnswer, initialQuestion, reviewChoice, type Attempt } from "../services/quiz-attempts.js";
+import { attemptLimit, buildAttempt, gradeAnswer, inactivityWindowMs, initialQuestion, reviewChoice, type Attempt } from "../services/quiz-attempts.js";
 import type { CreateQuizInput, PageAction, QuizAnswerInput, QuizPage } from "../schemas/quiz.js";
 
 interface StoredAttempt extends Attempt {
@@ -49,6 +49,11 @@ function renderPage(record: StoredAttempt, page: number): QuizPage {
   };
 }
 
+function activeDeadline(now: Date) {
+  const expiresAt = now.getTime() + inactivityWindowMs;
+  return { expiresAt, purgeAt: new Date(expiresAt) };
+}
+
 export class History {
   constructor(private records: Collection<StoredAttempt>, private retentionDays: number) {}
 
@@ -58,6 +63,14 @@ export class History {
     await records.createIndex({ purgeAt: 1 }, { expireAfterSeconds: 0 });
     await records.createIndex({ resultId: 1 }, { unique: true });
     await records.createIndex({ activeSlot: 1 }, { unique: true, sparse: true });
+    // Upgrade still-open attempts written with the original fixed deadline.
+    await records.updateMany({
+      activeSlot: { $exists: true }, purgeAt: { $gt: new Date() },
+      $expr: { $eq: ["$purgeAt", { $add: ["$createdAt", 30 * 60_000] }] },
+    }, [{ $set: {
+      purgeAt: { $add: ["$createdAt", inactivityWindowMs] },
+      expiresAt: { $add: [{ $toLong: "$createdAt" }, inactivityWindowMs] },
+    } }]);
     return new History(records, days);
   }
 
@@ -97,9 +110,9 @@ export class History {
       const completed = result.progression.kind === "complete";
       const updated = await this.records.updateOne(
         { _id: attemptId, page: { $exists: false }, purgeAt: { $gt: now }, [`answers.${index}`]: { $exists: false } },
-        { $push: { answers: record.answers[index] }, ...(completed && { $unset: { activeSlot: "" }, $set: {
+        { $push: { answers: record.answers[index] }, ...(completed ? { $unset: { activeSlot: "" }, $set: {
           completedAt: now, purgeAt: new Date(now.getTime() + this.retentionDays * 86400000),
-        } }) },
+        } } : { $max: activeDeadline(now) }) },
       );
       if (updated.modifiedCount) return result;
     }
@@ -136,13 +149,13 @@ export class History {
         const previous = record.answers.find(answer => answer.questionId === questionId);
         if (!previous) {
           const answer = { questionId, choiceId: action.choiceId, review: reviewChoice(item, action.choiceId) };
-          const updated = await this.records.updateOne(filter, { $push: { answers: answer }, $set: { page } });
+          const updated = await this.records.updateOne(filter, { $push: { answers: answer }, $set: { page }, $max: activeDeadline(now) });
           if (!updated.matchedCount) continue;
           record.answers.push(answer);
         } else if (previous.choiceId !== action.choiceId) throw new Error("This question already has a scored answer.");
       }
       if (target !== page) {
-        const updated = await this.records.updateOne(filter, { $set: { page: target } });
+        const updated = await this.records.updateOne(filter, { $set: { page: target }, ...(!record.completedAt && { $max: activeDeadline(now) }) });
         if (!updated.matchedCount) continue;
       }
       return renderPage(record, target);

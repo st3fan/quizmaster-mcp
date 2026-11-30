@@ -113,7 +113,7 @@ test("validates count, distinct questions, distinct choices, and the answer key"
   const invalidQuizzes = [
     { ...quiz, questionCount: 4 },
     { ...quiz, questionCount: 0, questions: [] },
-    { ...quiz, questionCount: 11, questions: Array(11).fill(quiz.questions[0]) },
+    { ...quiz, questionCount: 76, questions: Array.from({ length: 76 }, (_, i) => ({ ...quiz.questions[0], prompt: `Question ${i + 1}?` })) },
     { ...quiz, questionCount: 2, questions: [quiz.questions[0], { ...quiz.questions[0], prompt: " what  is 1 + 2? " }] },
     { ...quiz, questionCount: 1, questions: [{ ...quiz.questions[0], choices: ["3", " 3 "] }] },
     { ...quiz, questionCount: 1, questions: [{ ...quiz.questions[0], correctChoiceIndex: 2 }] },
@@ -153,7 +153,7 @@ test("limits attempts and frees capacity when attempts expire", (context) => {
   const first = attempts.create(quiz);
   for (let index = 1; index < 100; index += 1) attempts.create(quiz);
   assert.throws(() => attempts.create(quiz), /Too many quizzes/);
-  context.mock.timers.tick(30 * 60_000);
+  context.mock.timers.tick(28 * 86_400_000);
   assert.doesNotThrow(() => attempts.create(quiz));
   assert.throws(() => attempts.submit({
     attemptId: first.attemptId,

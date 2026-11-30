@@ -8,7 +8,7 @@ import type {
   QuizStart,
 } from "../schemas/quiz.js";
 
-const attemptLifetimeMs = 30 * 60_000;
+export const inactivityWindowMs = 28 * 24 * 60 * 60_000;
 export const attemptLimit = 100;
 
 type GradedAnswer = {
@@ -50,7 +50,10 @@ export class QuizAttempts {
       throw new Error("This quiz is no longer available. Ask ChatGPT to create a new quiz.");
     }
 
-    return gradeAnswer(attempt, questionId, choiceId);
+    const previousCount = attempt.answers.length;
+    const result = gradeAnswer(attempt, questionId, choiceId);
+    if (attempt.answers.length > previousCount) attempt.expiresAt = Date.now() + inactivityWindowMs;
+    return result;
   }
 }
 
@@ -63,7 +66,7 @@ export function buildAttempt(input: CreateQuizInput, now: number): Attempt {
       ...(explanations && { explanations: Object.fromEntries(options.map((option, i) => [option.id, explanations[i]])) }),
     };
   });
-  return { questions, feedbackMode: input.feedbackMode ?? "immediate", answers: [], expiresAt: now + attemptLifetimeMs };
+  return { questions, feedbackMode: input.feedbackMode ?? "immediate", answers: [], expiresAt: now + inactivityWindowMs };
 }
 
 export function initialQuestion(input: CreateQuizInput, attempt: Attempt): QuizStart {

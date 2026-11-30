@@ -23,7 +23,8 @@ export const feedbackSchema = z.object({
 
 export type Question = z.infer<typeof questionSchema>;
 
-const questionCountSchema = z.number().int().min(1).max(10);
+const maxQuestions = 75;
+const questionCountSchema = z.number().int().min(1).max(maxQuestions);
 const feedbackModeSchema = z.enum(["end", "immediate"]);
 
 function normalizedText(text: string) {
@@ -53,10 +54,10 @@ const authoredQuestionSchema = z.strictObject({
 
 export const createQuizSchema = z.strictObject({
   topic: z.string().trim().min(1).max(120).describe("The quiz topic requested by the user."),
-  questionCount: questionCountSchema.describe("The number of questions requested by the user, from 1 to 10."),
+  questionCount: questionCountSchema.describe(`The number of questions requested by the user, from 1 to ${maxQuestions}.`),
   feedbackMode: feedbackModeSchema.optional()
     .describe("Defaults to immediate feedback after each submission. Set to end only when the user asks to defer feedback until the quiz is finished."),
-  questions: z.array(authoredQuestionSchema).min(1).max(10)
+  questions: z.array(authoredQuestionSchema).min(1).max(maxQuestions)
     .describe("The authored questions. Supply exactly questionCount distinct questions on the requested topic."),
 }).superRefine(({ questions, questionCount }, context) => {
   if (questions.length !== questionCount) {
@@ -107,7 +108,7 @@ export const quizAnswerResultSchema = z.object({
     z.object({
       kind: z.literal("complete"),
       score: z.object({ correct: z.number().int().nonnegative(), total: questionCountSchema }),
-      review: z.array(quizReviewAnswerSchema).min(1).max(10).optional(),
+      review: z.array(quizReviewAnswerSchema).min(1).max(maxQuestions).optional(),
     }),
   ]),
 });

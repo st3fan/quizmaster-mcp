@@ -128,3 +128,42 @@ for (const mode of ["immediate", "end"]) {
     assert.ok(result.answers[2].skipped);
   });
 }
+
+test("exam-length quizzes use the advertised limits through completion and review", { skip: !process.env.QUIZ_TEST_MCP_URL }, async t => {
+  const client = new Client({ name: "exam-test", version: "1" });
+  await client.connect(new StreamableHTTPClientTransport(new URL(process.env.QUIZ_TEST_MCP_URL)));
+  t.after(() => client.close());
+  const create = (await client.listTools()).tools.find(tool => tool.name === "create_quiz");
+  assert.equal(create.inputSchema.properties.questionCount.maximum, 75);
+  assert.equal(create.inputSchema.properties.questions.maxItems, 75);
+  const call = async (name, args) => {
+    const result = await client.callTool({ name, arguments: args });
+    assert.ok(!result.isError, JSON.stringify(result.content));
+    return result;
+  };
+  for (const [count, feedbackMode] of [[12, "immediate"], [65, "end"], [75, "immediate"], [75, "end"]]) {
+    const questions = Array.from({ length: count }, (_, i) => ({
+      prompt: `Scenario ${i + 1}: A team needs to preserve earlier revisions when a file in its S3 bucket is overwritten. Which feature should it enable?`,
+      choices: ["Versioning", "Lifecycle expiration", "Transfer Acceleration", "Server access logging"],
+      explanations: ["Versioning retains prior object versions.", "Expiration removes objects according to a rule.",
+        "Transfer Acceleration improves transfer speed.", "Access logs record requests to the bucket."],
+      category: `Domain ${i % 4 + 1}`, correctChoiceIndex: 0,
+    }));
+    const created = await call("create_quiz", { topic: "Exam practice", questionCount: count, questions, feedbackMode });
+    const page = async action => (await call("quiz_page", { attemptId: created._meta.attemptId, action })).structuredContent;
+    await page({ kind: "go", page: count });
+    assert.equal((await page()).question.category, questions.at(-1).category);
+    const submitted = await page({ kind: "submit", page: count, choiceId: "choice-1" });
+    assert.equal(submitted.correctChoiceId, feedbackMode === "immediate" ? "choice-1" : undefined);
+    const final = await page({ kind: "finish" });
+    assert.equal(final.page, count + 1);
+    assert.deepEqual((await page()).categoryScores, final.categoryScores);
+    const reviewed = await page({ kind: "go", page: count });
+    assert.ok(reviewed.completed);
+    assert.equal(reviewed.correctChoiceId, "choice-1");
+    const [result] = (await call("get_quiz_results", { resultIds: [created.structuredContent.resultId] })).structuredContent.quizzes;
+    assert.deepEqual(result.score, { correct: 1, total: count });
+    assert.equal(result.answers.length, count);
+    assert.deepEqual(result.categoryScores, final.categoryScores);
+  }
+});
