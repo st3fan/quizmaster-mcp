@@ -139,7 +139,6 @@ export const quizAnswerResultSchema = z.object({
 
 export const resumeQuizSchema = z.object({
   summary: z.string().optional(),
-  summaryPendingUntil: z.string().optional(),
   current: quizQuestionSchema,
   tally: z.object({ correct: z.number().int().nonnegative(), wrong: z.number().int().nonnegative() }).optional(),
   completed: quizAnswerResultSchema.optional(),
@@ -172,6 +171,5 @@ export const quizPageSchema = z.object({
   correctExplanation: z.string().optional(),
   tally: z.object({ correct: z.int(), wrong: z.int() }).optional(),
   summary: z.string().optional(),
-  summaryPendingUntil: z.string().optional(),
 });
 export type QuizPage = z.infer<typeof quizPageSchema>;
