@@ -63,3 +63,57 @@ test("discusses completed quizzes using only their read references", { skip: !pr
   assert.deepEqual((await read([randomUUID()])).quizzes, []);
   assert.ok((await call("get_quiz_results", { topic: "cheese" })).isError);
 });
+
+for (const mode of ["immediate", "end"]) {
+  test(`skip, revisit and browse a finished quiz in ${mode} mode`, { skip: !process.env.QUIZ_TEST_MCP_URL }, async t => {
+    const client = new Client({ name: "navigation-test", version: "1" });
+    await client.connect(new StreamableHTTPClientTransport(new URL(process.env.QUIZ_TEST_MCP_URL)));
+    t.after(() => client.close());
+    const call = (name, args) => client.callTool({ name, arguments: args });
+    const created = await call("create_quiz", { topic: "Navigation", feedbackMode: mode, questionCount: 3,
+      questions: ["First", "Second", "Last"].map(prompt => ({
+        prompt, choices: ["A", "B"], correctChoiceIndex: 0, explanations: ["A is right.", "B is wrong."],
+      })) });
+    const { attemptId } = created._meta;
+    const { resultId } = created.structuredContent;
+    const page = action => call("quiz_page", { attemptId, action });
+    const go = number => page({ kind: "go", page: number });
+    const answer = (number, choiceId) => page({ kind: "submit", page: number, choiceId });
+    const view = async response => {
+      const result = await response;
+      assert.ok(!result.isError, JSON.stringify(result.content));
+      return result.structuredContent;
+    };
+    assert.equal((await view(go(2))).answered, 0);
+    assert.equal((await view(page())).page, 2);
+    const [first, retry] = await Promise.all([1, 2].map(() => view(answer(2, "choice-2"))));
+    assert.deepEqual(first, retry);
+    assert.equal(first.answered, 1);
+    assert.equal(first.correctChoiceId, mode === "immediate" ? "choice-1" : undefined);
+    assert.equal(first.selectedExplanation, mode === "immediate" ? "B is wrong." : undefined);
+    assert.ok((await answer(2, "choice-1")).isError);
+    await view(go(1));
+    await view(answer(1, "choice-1"));
+    await view(go(3));
+    assert.ok((await go(4)).isError);
+    const finish = await view(page({ kind: "finish" }));
+    assert.equal(finish.page, 4);
+    assert.deepEqual(finish.tally, { correct: 1, wrong: 1 });
+    assert.deepEqual(await view(page()), finish);
+    const skipped = await view(go(3));
+    assert.equal(skipped.completed, true);
+    assert.equal(skipped.choiceId, undefined);
+    assert.equal(skipped.correctExplanation, "A is right.");
+    assert.ok((await answer(3, "choice-1")).isError);
+    assert.ok((await call("submit_quiz_answer", { attemptId, questionId: "question-3", choiceId: "choice-1" })).isError);
+    const wrong = await view(go(2));
+    assert.equal(wrong.choiceId, "choice-2");
+    assert.equal(wrong.selectedExplanation, "B is wrong.");
+    assert.equal((await view(go(1))).correctChoiceId, "choice-1");
+    assert.deepEqual(await view(go(4)), finish);
+    const [result] = (await view(call("get_quiz_results", { resultIds: [resultId] }))).quizzes;
+    assert.deepEqual(result.score, { correct: 1, total: 3 });
+    assert.deepEqual(result.answers.map(answer => answer.selectedChoice), ["A", "B", null]);
+    assert.ok(result.answers[2].skipped);
+  });
+}

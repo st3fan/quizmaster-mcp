@@ -28,7 +28,7 @@ Run `npx @modelcontextprotocol/inspector`, select **Streamable HTTP**, and conne
 
 1. List tools and verify that `create_quiz` points to the configured dev or release widget.
 2. Call `create_quiz` with a `topic`, a `questionCount` between 1 and 10, and a matching `questions` array. Each question takes a `prompt`, a list of `choices`, and a zero-based `correctChoiceIndex`. `feedbackMode` is optional and defaults to `end`. Set it to `immediate` to get feedback after each submission. The result contains the first question and an `attemptId` in `_meta`.
-3. Call `submit_quiz_answer` with that `attemptId` and the displayed `questionId` and `choiceId`. The result contains the next question or final score. With the default mode, the final result includes an answer review. With immediate feedback, each result includes the grade and feedback for that answer.
+3. Call `quiz_page` with the widget’s `attemptId` to read its current page. Pass an optional `action` such as `{"kind":"go","page":2}`, `{"kind":"submit","page":2,"choiceId":"choice-1"}`, or `{"kind":"finish"}` on the last question.
 
 The one-question demo is still available through `show_quiz` and `submit_answer`. Run `npm test` to check input validation, scoring, and independent quiz attempts.
 
@@ -40,10 +40,10 @@ In a new conversation, select Quizmaster and ask **“Create a quiz with 5 quest
 
 ChatGPT creates the questions and answer key. Quizmaster asks ChatGPT to write a reason for each choice by default. Ask for **“a quiz without explanations”** to skip them. The widget explains the correct answer and, when applicable, the selected wrong answer when feedback is due.
 
-Reloading the original quiz widget resumes at the first unanswered question. A completed attempt reopens at the final score, including the answer review in deferred-feedback mode.
+Back and Next move between questions. Only submitting records an answer. You can revisit a skipped question and answer it until you select Finish on the last question. Each skipped question earns zero points and is marked as skipped in review. Reloading restores the saved page.
 
 Active attempts expire after 30 minutes. Completed topic quizzes survive container rebuilds on the MongoDB volume and expire after 30 days by default. Set `HISTORY_RETENTION_DAYS` to change the retention of newly completed quizzes.
 
 After completing two quizzes in the same chat, ask “How is my cheese knowledge?” ChatGPT can call `get_quiz_results` with the result references from quiz creation and inspect your answers and scores. Anyone with a result reference can read that completed quiz until expiry. In another chat, supply the references you want to discuss. History lookup requires at least one reference.
 
-After the last immediate-feedback answer, select **View results**. Deferred-feedback quizzes open results immediately. On hosts that support follow-up messages, the widget automatically asks ChatGPT to summarize the graded answers. The results page displays the score while it waits and restores the saved summary from MongoDB on reload.
+Select **Finish** to open Final Score. Use Back and Next to review every question and return to the score. Completed quizzes are read-only. On hosts that support follow-up messages, the widget automatically asks ChatGPT to summarize the graded answers. The results page displays the score while it waits and restores the saved summary from MongoDB on reload.

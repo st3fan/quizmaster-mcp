@@ -1,9 +1,10 @@
 import { randomInt, randomUUID } from "node:crypto";
 import { MongoClient, MongoServerError, type Collection, type Filter } from "mongodb";
-import { attemptLimit, buildAttempt, gradeAnswer, initialQuestion, type Attempt } from "../services/quiz-attempts.js";
-import type { CreateQuizInput, QuizAnswerInput } from "../schemas/quiz.js";
+import { attemptLimit, buildAttempt, gradeAnswer, initialQuestion, reviewChoice, type Attempt } from "../services/quiz-attempts.js";
+import type { CreateQuizInput, PageAction, QuizAnswerInput, QuizPage } from "../schemas/quiz.js";
 
 interface StoredAttempt extends Attempt {
+  page?: number;
   _id: string;
   resultId: string;
   activeSlot?: number;
@@ -13,6 +14,24 @@ interface StoredAttempt extends Attempt {
   summaryRequest?: { key: string; expiresAt: Date };
   summary?: string;
   purgeAt: Date;
+}
+
+function renderPage(record: StoredAttempt, page: number): QuizPage {
+  const item = record.questions[page - 1];
+  const answer = record.answers.find(answer => answer.questionId === item?.question.id);
+  const reveal = !!record.completedAt || record.feedbackMode === "immediate";
+  const correct = record.answers.filter(answer => answer.review.correct).length;
+  return {
+    page, completed: !!record.completedAt, answered: record.answers.length,
+    question: item?.question, choiceId: answer?.choiceId,
+    ...(reveal && { tally: { correct, wrong: record.answers.length - correct } }),
+    ...(item && reveal && (record.completedAt || answer) && {
+      correctChoiceId: item.correctChoice.id,
+      correctExplanation: item.explanations?.[item.correctChoice.id],
+      selectedExplanation: answer?.review.selectedExplanation,
+    }),
+    summary: record.summary, summaryPendingUntil: record.summaryRequest?.expiresAt.toISOString(),
+  };
 }
 
 export class History {
@@ -56,17 +75,62 @@ export class History {
       const record = await this.records.findOne({ _id: attemptId, purgeAt: { $gt: new Date() } });
       if (!record) throw new Error("Quiz unavailable.");
       const index = record.answers.length;
+      if (record.page !== undefined) throw new Error("Continue this quiz in the current widget.");
       const result = gradeAnswer(record, questionId, choiceId);
       if (record.answers.length === index) return result;
       const now = new Date();
       const completed = result.progression.kind === "complete";
       const updated = await this.records.updateOne(
-        { _id: attemptId, purgeAt: { $gt: now }, [`answers.${index}`]: { $exists: false } },
+        { _id: attemptId, page: { $exists: false }, purgeAt: { $gt: now }, [`answers.${index}`]: { $exists: false } },
         { $push: { answers: record.answers[index] }, ...(completed && { $unset: { activeSlot: "" }, $set: {
           completedAt: now, purgeAt: new Date(now.getTime() + this.retentionDays * 86400000),
         } }) },
       );
       if (updated.modifiedCount) return result;
+    }
+  }
+
+  async quizPage(attemptId: string, action?: PageAction): Promise<QuizPage> {
+    for (;;) {
+      const now = new Date();
+      const record = await this.records.findOne({ _id: attemptId, purgeAt: { $gt: now } });
+      if (!record) throw new Error("This quiz has expired or is unavailable. Start a new quiz.");
+      const scorePage = record.questions.length + 1;
+      const page = record.page ?? (record.completedAt ? scorePage : record.answers.length + 1);
+      const filter: Filter<StoredAttempt> = {
+        _id: attemptId, purgeAt: { $gt: now }, page: record.page ?? { $exists: false },
+        [`answers.${record.answers.length}`]: { $exists: false },
+        completedAt: record.completedAt ?? { $exists: false },
+      };
+      let target = page;
+      if (action?.kind === "go") {
+        target = action.page;
+        if (target > (record.completedAt ? scorePage : scorePage - 1)) throw new Error("Page unavailable.");
+      } else if (action?.kind === "finish" && !record.completedAt) {
+        if (page !== scorePage - 1) throw new Error("Finish from the last question.");
+        const updated = await this.records.updateOne(filter, {
+          $set: { page: scorePage, completedAt: now, purgeAt: new Date(now.getTime() + this.retentionDays * 86400000) },
+          $unset: { activeSlot: "" },
+        });
+        if (!updated.matchedCount) continue;
+        return this.quizPage(attemptId);
+      } else if (action?.kind === "submit") {
+        if (record.completedAt || action.page !== page) throw new Error("This question cannot be submitted.");
+        const item = record.questions[page - 1];
+        const questionId = item.question.id;
+        const previous = record.answers.find(answer => answer.questionId === questionId);
+        if (!previous) {
+          const answer = { questionId, choiceId: action.choiceId, review: reviewChoice(item, action.choiceId) };
+          const updated = await this.records.updateOne(filter, { $push: { answers: answer }, $set: { page } });
+          if (!updated.matchedCount) continue;
+          record.answers.push(answer);
+        } else if (previous.choiceId !== action.choiceId) throw new Error("This question already has a scored answer.");
+      }
+      if (target !== page) {
+        const updated = await this.records.updateOne(filter, { $set: { page: target } });
+        if (!updated.matchedCount) continue;
+      }
+      return renderPage(record, target);
     }
   }
 
@@ -95,13 +159,18 @@ export class History {
     const record = await this.records.findOne({ _id: attemptId, purgeAt: { $gt: new Date() } });
     if (!record) return null;
     const last = record.answers.at(-1)?.result;
-    const number = Math.min(record.answers.length + 1, record.questions.length);
+    const number = Math.min(record.page ?? record.answers.length + 1, record.questions.length);
+    const correct = record.answers.filter(answer => answer.review.correct).length;
     return {
       ...(record.summary && { summary: record.summary }),
       ...(record.summaryRequest && !record.summary && { summaryPendingUntil: record.summaryRequest.expiresAt.toISOString() }),
       current: { number, question: record.questions[number - 1].question },
-      ...(last?.feedback && { tally: last.feedback.tally }),
-      ...(last?.progression.kind === "complete" && { completed: last }),
+      ...(record.feedbackMode === "immediate" && record.answers.length > 0 && {
+        tally: { correct, wrong: record.answers.length - correct },
+      }),
+      ...(record.completedAt && { completed: last?.progression.kind === "complete" ? last : {
+        progression: { kind: "complete" as const, score: { correct, total: record.questions.length } },
+      } }),
     };
   }
 
@@ -111,7 +180,11 @@ export class History {
     const records = await this.records.find(filter).sort({ completedAt: -1, _id: 1 })
       .limit(resultIds.length).toArray();
     const quizzes = records.map(record => {
-      const answers = record.answers.map(answer => answer.review);
+      const answers = record.questions.map(item =>
+        record.answers.find(answer => answer.questionId === item.question.id)?.review ?? {
+          prompt: item.question.prompt, selectedChoice: null, correctChoice: item.correctChoice.label,
+          skipped: true, correct: false, correctExplanation: item.explanations?.[item.correctChoice.id],
+        });
       return { resultId: record.resultId, topic: record.topic, completedAt: record.completedAt!.toISOString(),
         score: { correct: answers.filter(answer => answer.correct).length, total: answers.length }, answers };
     });
