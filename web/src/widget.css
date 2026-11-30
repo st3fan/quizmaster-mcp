@@ -17,6 +17,45 @@ body {
   background: var(--color-background-primary, Canvas);
 }
 
+body:has(.quiz-widget[data-fullscreen]) {
+  box-sizing: border-box;
+  min-block-size: 100dvh;
+  display: grid;
+  place-items: center;
+}
+
+body:has(.quiz-widget[data-fullscreen]) #root {
+  inline-size: min(100%, 44rem);
+  min-inline-size: 0;
+}
+
+.fullscreen-button {
+  box-sizing: border-box;
+  flex: none;
+  display: grid;
+  place-items: center;
+  margin-inline-start: auto;
+  inline-size: 1.5625rem;
+  block-size: 1.5625rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--color-background-primary, light-dark(white, Canvas));
+  color: var(--color-text-primary, light-dark(#303030, CanvasText));
+}
+
+.fullscreen-button:hover,
+.fullscreen-button:focus-visible {
+  background: var(--color-background-secondary, light-dark(#f1f1f1, #373737));
+}
+
+.score-heading,
+.demo-view-control {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
 .quiz-heading {
   margin-bottom: 1rem;
   text-align: left;
