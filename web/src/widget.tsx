@@ -188,6 +188,57 @@ function TopicQuiz({ app, quiz, attemptId, viewControl, saved }: TopicQuizProps 
   const [tally, setTally] = useState(saved.tally ?? { correct: 0, wrong: 0 });
   const feedbackAtEnd = quiz.feedbackMode === "end";
 
+  const [showResults, setShowResults] = useState(Boolean(saved.completed));
+  const [summary, setSummary] = useState(saved.summary);
+  const [pendingUntil, setPendingUntil] = useState(Date.parse(saved.summaryPendingUntil ?? "") || 0);
+
+  useEffect(() => {
+    if (!pendingUntil || summary) return;
+    let active = true;
+    let timer: ReturnType<typeof setTimeout>;
+    async function poll() {
+      try {
+        const response = await app.callServerTool({ name: "resume_quiz", arguments: { attemptId } });
+        if (!active) return;
+        const state = resumeQuizSchema.parse(response.structuredContent);
+        if (state.summary) {
+          setSummary(state.summary);
+          return;
+        }
+      } catch {
+        // Transient bridge failures can recover on the next read.
+      }
+      if (!active) return;
+      if (Date.now() >= pendingUntil) setPendingUntil(0);
+      else timer = setTimeout(poll, 3000);
+    }
+    timer = setTimeout(poll, 1500);
+    return () => { active = false; clearTimeout(timer); };
+  }, [app, attemptId, pendingUntil, summary]);
+
+  async function requestSummary() {
+    const capabilities = app.getHostCapabilities();
+    if (!capabilities?.message?.text) return;
+    try {
+      const claim = await app.callServerTool({ name: "request_quiz_summary", arguments: { attemptId } });
+      if (claim.isError) return;
+      setPendingUntil(Date.now() + 5 * 60_000);
+      const { resultId, summaryKey } = claim.structuredContent ?? {};
+      if (typeof resultId !== "string" || typeof summaryKey !== "string") return;
+      let prompt = "Summarize my completed quiz using get_quiz_results, then save your summary to its results page using save_quiz_summary.";
+      const references = { resultId, summaryKey };
+      if (capabilities.updateModelContext?.structuredContent) {
+        await app.updateModelContext({ structuredContent: references });
+      } else {
+        prompt += " Quiz references: " + JSON.stringify(references);
+      }
+      const sent = await app.sendMessage({ role: "user", content: [{ type: "text", text: prompt }] });
+      if (sent.isError) setPendingUntil(0);
+    } catch {
+      setPendingUntil(0);
+    }
+  }
+
   async function checkAnswer(choiceId: string) {
     const result = await app.callServerTool({
       name: "submit_quiz_answer",
@@ -203,13 +254,31 @@ function TopicQuiz({ app, quiz, attemptId, viewControl, saved }: TopicQuizProps 
       setCurrent(answer.progression.next);
       return "";
     }
+    if (answer.progression.kind === "complete") {
+      if (feedbackAtEnd) setShowResults(true);
+      void requestSummary();
+    }
     setGrade(answer);
     if (answer.feedback) setTally(answer.feedback.tally);
     return answer.feedback?.message ?? "";
   }
 
   const progression = grade?.progression;
-  const review = progression?.kind === "complete" ? progression.review : undefined;
+  if (showResults && progression?.kind === "complete") {
+    return (
+      <>
+        <header className="quiz-heading">
+          <div className="quiz-status-row"><h2>{quiz.topic}</h2>{viewControl}</div>
+        </header>
+        <section className="quiz-score" aria-live="polite">
+          <h2>Final score</h2>
+          <p>{progression.score.correct} out of {progression.score.total}</p>
+          {summary ? <p className="quiz-summary">{summary}</p> : pendingUntil > Date.now() && <p>Preparing your summary…</p>}
+        </section>
+        {progression.review && <QuizReview answers={progression.review} />}
+      </>
+    );
+  }
   const answeredQuestions = current.number - 1 + Number(grade !== undefined);
   return (
     <>
@@ -218,7 +287,7 @@ function TopicQuiz({ app, quiz, attemptId, viewControl, saved }: TopicQuizProps 
           <div className="quiz-progress">
             <progress className="quiz-progress-bar" aria-label="Questions answered" value={answeredQuestions} max={quiz.questionCount} />
             <p className="quiz-index" aria-live="polite">
-              <span className="visually-hidden">{review ? "Quiz complete" : `Question ${current.number} of ${quiz.questionCount}`}</span>
+              <span className="visually-hidden">{`Question ${current.number} of ${quiz.questionCount}`}</span>
               <span aria-hidden="true">{current.number} / {quiz.questionCount}</span>
             </p>
             {!feedbackAtEnd && (
@@ -236,16 +305,14 @@ function TopicQuiz({ app, quiz, attemptId, viewControl, saved }: TopicQuizProps 
         </div>
         <h2>{quiz.topic}</h2>
       </header>
-      {!review && !saved.completed && (
-        <QuestionForm
-          key={current.question.id}
-          question={current.question}
-          checkAnswer={checkAnswer}
-          locked={!!grade}
-          feedback={grade?.feedback}
-          actionLabel={feedbackAtEnd ? "Submit answer" : "Check answer"}
-        />
-      )}
+      <QuestionForm
+        key={current.question.id}
+        question={current.question}
+        checkAnswer={checkAnswer}
+        locked={!!grade}
+        feedback={grade?.feedback}
+        actionLabel={feedbackAtEnd ? "Submit answer" : "Check answer"}
+      />
       {progression?.kind === "next" && (
         <button type="button" onClick={() => {
           setCurrent(progression.next);
@@ -255,12 +322,8 @@ function TopicQuiz({ app, quiz, attemptId, viewControl, saved }: TopicQuizProps 
         </button>
       )}
       {progression?.kind === "complete" && (
-        <section className="quiz-score" aria-live="polite">
-          <h2>Final score</h2>
-          <p>{progression.score.correct} out of {progression.score.total}</p>
-        </section>
+        <button type="button" onClick={() => setShowResults(true)}>View results</button>
       )}
-      {review && <QuizReview answers={review} />}
     </>
   );
 }

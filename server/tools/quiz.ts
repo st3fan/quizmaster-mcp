@@ -86,6 +86,26 @@ export function registerQuizTools(server: McpServer, widgetUri: string, history?
       return { structuredContent: state, content: [] };
     });
 
+    registerAppTool(server, "request_quiz_summary", {
+      title: "Request a quiz summary",
+      description: "Claim the single summary request for a completed quiz.",
+      inputSchema: quizAttemptMetaSchema,
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+      _meta: { ui: { visibility: ["app"] } },
+    }, async ({ attemptId }) => ({
+      structuredContent: await history.claimSummary(attemptId), content: [],
+    }));
+
+    server.registerTool("save_quiz_summary", {
+      title: "Save quiz summary",
+      description: "After the widget requests a summary, read its resultId using get_quiz_results. Write a short plain-text summary grounded in the actual answers, noting strengths, missed concepts where applicable, and one specific practice suggestion. Save it using the provided summaryKey and resultId.",
+      inputSchema: z.strictObject({ resultId: z.uuid(), summaryKey: z.uuid(), summary: z.string().trim().min(1).max(1500) }),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    }, async ({ resultId, summaryKey, summary }) => {
+      await history.saveSummary(resultId, summaryKey, summary);
+      return { content: [{ type: "text", text: "Summary saved to the quiz results page." }] };
+    });
+
     server.registerTool("get_quiz_results", {
       title: "Read completed quiz results",
       description: "Use for follow-up discussions about quiz performance. Supply result references from relevant create_quiz responses, up to 10 per call. Only completed, retained quizzes are returned. An optional topic matches a literal substring ignoring case.",

@@ -20,7 +20,7 @@ Development runs log the MCP method, tool name, and HTTP status. Follow the Comp
 
 Run `npx @modelcontextprotocol/inspector`, select **Streamable HTTP**, and connect through the Inspector proxy to `http://127.0.0.1:8787/mcp`.
 
-1. List tools and verify that `create_quiz` points to `ui://widget/quiz-v3.html`.
+1. List tools and verify that `create_quiz` points to `ui://widget/quiz-v4.html`.
 2. Call `create_quiz` with a `topic`, a `questionCount` between 1 and 10, and a matching `questions` array. Each question takes a `prompt`, a list of `choices`, and a zero-based `correctChoiceIndex`. `feedbackMode` is optional and defaults to `end`. Set it to `immediate` to get feedback after each submission. The result contains the first question and an `attemptId` in `_meta`.
 3. Call `submit_quiz_answer` with that `attemptId` and the displayed `questionId` and `choiceId`. The result contains the next question or final score. With the default mode, the final result includes an answer review. With immediate feedback, each result includes the grade and feedback for that answer.
 
@@ -41,3 +41,5 @@ Reloading the original quiz widget resumes at the first unanswered question. A c
 Active attempts expire after 30 minutes. Completed topic quizzes survive container rebuilds on the MongoDB volume and expire after 30 days by default. Set `HISTORY_RETENTION_DAYS` to change the retention of newly completed quizzes.
 
 After completing two quizzes in the same chat, ask “How is my cheese knowledge?” ChatGPT can call `get_quiz_results` with the result references from quiz creation and inspect your answers and scores. Anyone with a result reference can read that completed quiz until expiry. In another chat, supply the references you want to discuss. History lookup requires at least one reference.
+
+After the last immediate-feedback answer, select **View results**. Deferred-feedback quizzes open results immediately. On hosts that support follow-up messages, the widget automatically asks ChatGPT to summarize the graded answers. The results page displays the score while it waits and restores the saved summary from MongoDB on reload.
