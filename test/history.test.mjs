@@ -10,6 +10,10 @@ test("discusses completed quizzes using only their read references", { skip: !pr
   t.after(() => client.close());
   const call = (name, args) => client.callTool({ name, arguments: args });
   const read = async resultIds => (await call("get_quiz_results", { resultIds, topic: "cheese" })).structuredContent;
+  const names = (await client.listTools()).tools.map(tool => tool.name);
+  assert.ok(names.includes("get_quiz_results"));
+  assert.ok(!names.includes("request_quiz_summary"));
+  assert.ok(!names.includes("save_quiz_summary"));
   const references = [];
   for (const [index, topic] of ["Cheese origins", "Cheesemaking", "Astronomy"].entries()) {
     const created = await call("create_quiz", { topic, questionCount: 3, feedbackMode: index ? "end" : "immediate",
@@ -19,8 +23,6 @@ test("discusses completed quizzes using only their read references", { skip: !pr
     references.push(resultId);
     assert.notEqual(attemptId, resultId);
     assert.deepEqual((await read([resultId])).quizzes, []);
-    const claim = () => call("request_quiz_summary", { attemptId });
-    assert.deepEqual((await claim()).structuredContent, {});
     const resume = () => call("resume_quiz", { attemptId });
     assert.equal((await resume()).structuredContent.current.number, 1);
     assert.ok((await call("resume_quiz", { attemptId: resultId })).isError);
@@ -39,18 +41,6 @@ test("discusses completed quizzes using only their read references", { skip: !pr
         assert.deepEqual(state.completed, first.structuredContent);
       }
     }
-    const claims = await Promise.all([claim(), claim()]);
-    const issued = claims.map(result => result.structuredContent).filter(value => value.summaryKey);
-    assert.equal(issued.length, 1);
-    const { summaryKey } = issued[0];
-    const summary = "You answered two of three questions correctly. Review the third answer.";
-    const save = (key, text) => call("save_quiz_summary", { resultId, summaryKey: key, summary: text });
-    assert.ok((await save(resultId, summary)).isError);
-    assert.ok(!(await save(summaryKey, summary)).isError);
-    assert.ok(!(await save(summaryKey, summary)).isError);
-    assert.ok((await save(summaryKey, "Replace the summary")).isError);
-    assert.equal((await resume()).structuredContent.summary, summary);
-    assert.deepEqual((await claim()).structuredContent, {});
     assert.deepEqual((await read([attemptId])).quizzes, []);
   }
   const { quizzes } = await read(references);

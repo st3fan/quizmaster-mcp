@@ -11,7 +11,6 @@ interface StoredAttempt extends Attempt {
   topic: string;
   createdAt: Date;
   completedAt?: Date;
-  summaryRequest?: { key: string; expiresAt: Date };
   summary?: string;
   purgeAt: Date;
 }
@@ -47,7 +46,7 @@ function renderPage(record: StoredAttempt, page: number): QuizPage {
       correctExplanation: item.explanations?.[item.correctChoice.id],
       selectedExplanation: answer?.review.selectedExplanation,
     })),
-    summary: record.summary, summaryPendingUntil: record.summaryRequest?.expiresAt.toISOString(),
+    summary: record.summary,
   };
 }
 
@@ -164,27 +163,6 @@ export class History {
     }
   }
 
-  async claimSummary(attemptId: string) {
-    const now = new Date();
-    const key = randomUUID();
-    const record = await this.records.findOneAndUpdate({
-      _id: attemptId, completedAt: { $exists: true }, purgeAt: { $gt: now },
-      summaryRequest: { $exists: false }, summary: { $exists: false },
-    }, { $set: { summaryRequest: { key, expiresAt: new Date(now.getTime() + 5 * 60_000) } } },
-    { projection: { resultId: 1 } });
-    return record ? { resultId: record.resultId, summaryKey: key } : {};
-  }
-
-  async saveSummary(resultId: string, key: string, summary: string) {
-    const now = new Date();
-    const record = await this.records.findOneAndUpdate({
-      resultId, "summaryRequest.key": key, "summaryRequest.expiresAt": { $gt: now },
-      completedAt: { $exists: true }, purgeAt: { $gt: now },
-      $or: [{ summary: { $exists: false } }, { summary }],
-    }, { $set: { summary } }, { projection: { _id: 1 } });
-    if (!record) throw new Error("Summary request is unavailable.");
-  }
-
   async resume(attemptId: string) {
     const record = await this.records.findOne({ _id: attemptId, purgeAt: { $gt: new Date() } });
     if (!record) return null;
@@ -193,7 +171,6 @@ export class History {
     const correct = record.answers.filter(answer => answer.review.correct).length;
     return {
       ...(record.summary && { summary: record.summary }),
-      ...(record.summaryRequest && !record.summary && { summaryPendingUntil: record.summaryRequest.expiresAt.toISOString() }),
       current: { number, question: record.questions[number - 1].question },
       ...(record.feedbackMode === "immediate" && record.answers.length > 0 && {
         tally: { correct, wrong: record.answers.length - correct },

@@ -54,4 +54,4 @@ Unfinished quizzes expire after 28 days of inactivity. Submitting an answer or c
 
 After completing two quizzes in the same chat, ask “How is my cheese knowledge?” ChatGPT can call `get_quiz_results` with the result references from quiz creation and inspect your answers and scores. Anyone with a result reference can read that completed quiz until expiry. In another chat, supply the references you want to discuss. History lookup requires at least one reference.
 
-Select **Finish** to open Final Score. Use Back and Next to review every question and return to the score. Completed quizzes are read-only. On hosts that support follow-up messages, the widget automatically asks ChatGPT to summarize the graded answers. The results page displays the score while it waits and restores the saved summary from MongoDB on reload.
+Select **Finish** to open Final Score. Use Back and Next to review every question and return to the score. Completed quizzes are read-only. If you want to discuss your results, ask ChatGPT in the conversation. Older quizzes with a saved summary still display it on Final Score.

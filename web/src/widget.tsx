@@ -167,56 +167,6 @@ function TopicQuiz({ app, quiz, attemptId, saved, viewButton }: TopicQuizProps &
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const feedbackAtEnd = quiz.feedbackMode === "end";
-  const [summary, setSummary] = useState(saved.summary);
-  const [pendingUntil, setPendingUntil] = useState(Date.parse(saved.summaryPendingUntil ?? "") || 0);
-
-  useEffect(() => {
-    if (!pendingUntil || summary) return;
-    let active = true;
-    let timer: ReturnType<typeof setTimeout>;
-    async function poll() {
-      try {
-        const response = await app.callServerTool({ name: "quiz_page", arguments: { attemptId } });
-        if (!active) return;
-        const state = quizPageSchema.parse(response.structuredContent);
-        if (state.summary) {
-          setSummary(state.summary);
-          return;
-        }
-      } catch {
-        // Transient bridge failures can recover on the next read.
-      }
-      if (!active) return;
-      if (Date.now() >= pendingUntil) setPendingUntil(0);
-      else timer = setTimeout(poll, 3000);
-    }
-    timer = setTimeout(poll, 1500);
-    return () => { active = false; clearTimeout(timer); };
-  }, [app, attemptId, pendingUntil, summary]);
-
-  async function requestSummary() {
-    const capabilities = app.getHostCapabilities();
-    if (!capabilities?.message?.text) return;
-    try {
-      const claim = await app.callServerTool({ name: "request_quiz_summary", arguments: { attemptId } });
-      if (claim.isError) return;
-      setPendingUntil(Date.now() + 5 * 60_000);
-      const { resultId, summaryKey } = claim.structuredContent ?? {};
-      if (typeof resultId !== "string" || typeof summaryKey !== "string") return;
-      let prompt = "Summarize my completed quiz using get_quiz_results, then save your summary to its results page using save_quiz_summary.";
-      const references = { resultId, summaryKey };
-      if (capabilities.updateModelContext?.structuredContent) {
-        await app.updateModelContext({ structuredContent: references });
-      } else {
-        prompt += " Quiz references: " + JSON.stringify(references);
-      }
-      const sent = await app.sendMessage({ role: "user", content: [{ type: "text", text: prompt }] });
-      if (sent.isError) setPendingUntil(0);
-    } catch {
-      setPendingUntil(0);
-    }
-  }
-
   async function act(action: PageAction) {
     setBusy(true);
     setError("");
@@ -225,7 +175,6 @@ function TopicQuiz({ app, quiz, attemptId, saved, viewButton }: TopicQuizProps &
       if (response.isError) throw new Error(response.content.find(item => item.type === "text")?.text);
       const next = quizPageSchema.parse(response.structuredContent);
       setState(next);
-      if (action.kind === "finish" && next.completed) void requestSummary();
       return action.kind === "submit" ? "Answer recorded." : "";
     } catch (error) {
       setError(error instanceof Error ? error.message : "Couldn’t update the quiz. Please try again.");
@@ -262,7 +211,7 @@ function TopicQuiz({ app, quiz, attemptId, saved, viewButton }: TopicQuizProps &
               ))}
             </dl>
           )}
-          {summary ? <p className="quiz-summary">{summary}</p> : pendingUntil > Date.now() && <p>Preparing your summary…</p>}
+          {state.summary && <p className="quiz-summary">{state.summary}</p>}
         </section>
         {navigation}
         {error && <p role="alert">{error}</p>}
