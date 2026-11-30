@@ -1,9 +1,10 @@
 import { randomInt, randomUUID } from "node:crypto";
 import { MongoClient, MongoServerError, type Collection, type Filter } from "mongodb";
-import { attemptLimit, buildAttempt, gradeAnswer, inactivityWindowMs, initialQuestion, multipleChoiceFeedback, reviewChoice, sameSelection, type Attempt } from "../services/quiz-attempts.js";
+import { attemptLimit, buildAttempt, gradeAnswer, inactivityWindowMs, multipleChoiceFeedback, reviewChoice, sameSelection, type Attempt } from "../services/quiz-attempts.js";
 import type { CreateQuizInput, PageAction, QuizAnswerInput, QuizPage } from "../schemas/quiz.js";
 
 interface StoredAttempt extends Attempt {
+  awaitingStart?: true;
   page?: number;
   _id: string;
   resultId: string;
@@ -13,6 +14,21 @@ interface StoredAttempt extends Attempt {
   completedAt?: Date;
   summary?: string;
   purgeAt: Date;
+}
+
+function quizIntro({ questions }: Attempt) {
+  const domains = new Map<string, number>();
+  if (questions.some(({ question }) => question.category)) {
+    for (const { question } of questions) {
+      const name = question.category ?? "Uncategorized";
+      domains.set(name, (domains.get(name) ?? 0) + 1);
+    }
+  }
+  return {
+    domains: Array.from(domains, ([name, count]) => ({ name, count })),
+    multipleAnswerCount: questions.filter(({ question }) => question.selectionCount).length,
+    explainedCount: questions.filter(item => item.explanations).length,
+  };
 }
 
 function categoryScores({ questions, answers }: Attempt): QuizPage["categoryScores"] {
@@ -35,7 +51,7 @@ function renderPage(record: StoredAttempt, page: number): QuizPage {
   const reveal = !!record.completedAt || record.feedbackMode === "immediate";
   const correct = record.answers.filter(answer => answer.review.correct).length;
   return {
-    page, completed: !!record.completedAt, answered: record.answers.length,
+    page, feedbackMode: record.feedbackMode, completed: !!record.completedAt, answered: record.answers.length,
     categoryScores: page > record.questions.length && record.completedAt ? categoryScores(record) : undefined,
     question: item?.question, choiceId: answer?.choiceId, choiceIds: answer?.choiceIds,
     ...(reveal && { tally: { correct, wrong: record.answers.length - correct } }),
@@ -85,10 +101,11 @@ export class History {
       const activeSlot = (firstSlot + offset) % attemptLimit;
       try {
         await this.records.insertOne({
-          ...attempt, _id: attemptId, resultId, activeSlot, topic: input.topic,
+          ...attempt, awaitingStart: true, _id: attemptId, resultId, activeSlot, topic: input.topic,
           createdAt: new Date(now), purgeAt: new Date(attempt.expiresAt),
         });
-        return { attemptId, resultId, start: initialQuestion(input, attempt) };
+        return { attemptId, resultId, start: { topic: input.topic, questionCount: attempt.questions.length,
+          feedbackMode: attempt.feedbackMode, intro: quizIntro(attempt) } };
       } catch (error) {
         if (!(error instanceof MongoServerError && error.code === 11000 && error.keyPattern?.activeSlot)) throw error;
         // TTL cleanup is asynchronous. Reclaim an expired slot before trying the next.
@@ -103,6 +120,7 @@ export class History {
     for (;;) {
       const record = await this.records.findOne({ _id: attemptId, purgeAt: { $gt: new Date() } });
       if (!record) throw new Error("Quiz unavailable.");
+      if (record.awaitingStart) throw new Error("Start the quiz before answering.");
       const index = record.answers.length;
       if (record.page !== undefined) throw new Error("Continue this quiz in the current widget.");
       const result = gradeAnswer(record, questionId, selection);
@@ -124,6 +142,15 @@ export class History {
       const now = new Date();
       const record = await this.records.findOne({ _id: attemptId, purgeAt: { $gt: now } });
       if (!record) throw new Error("This quiz has expired or is unavailable. Start a new quiz.");
+      if (record.awaitingStart) {
+        if (!action) return { page: 0, answered: 0, completed: false, feedbackMode: record.feedbackMode, intro: quizIntro(record) };
+        if (action.kind !== "start") throw new Error("Start the quiz before continuing.");
+        await this.records.updateOne({ _id: attemptId, awaitingStart: true, purgeAt: { $gt: now } }, {
+          $unset: { awaitingStart: "" }, $set: { feedbackMode: action.feedbackMode }, $max: activeDeadline(now),
+        });
+        // Return the committed state, including when another widget won the start race.
+        continue;
+      }
       const scorePage = record.questions.length + 1;
       const page = record.page ?? (record.completedAt ? scorePage : record.answers.length + 1);
       const filter: Filter<StoredAttempt> = {
@@ -166,6 +193,7 @@ export class History {
   async resume(attemptId: string) {
     const record = await this.records.findOne({ _id: attemptId, purgeAt: { $gt: new Date() } });
     if (!record) return null;
+    if (record.awaitingStart) return { intro: quizIntro(record) };
     const last = record.answers.at(-1)?.result;
     const number = Math.min(record.page ?? record.answers.length + 1, record.questions.length);
     const correct = record.answers.filter(answer => answer.review.correct).length;

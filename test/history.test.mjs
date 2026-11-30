@@ -24,6 +24,8 @@ test("discusses completed quizzes using only their read references", { skip: !pr
     assert.notEqual(attemptId, resultId);
     assert.deepEqual((await read([resultId])).quizzes, []);
     const resume = () => call("resume_quiz", { attemptId });
+    assert.deepEqual((await resume()).structuredContent.intro.domains, []);
+    await call("quiz_page", { attemptId, action: { kind: "start", feedbackMode: created.structuredContent.feedbackMode } });
     assert.equal((await resume()).structuredContent.current.number, 1);
     assert.ok((await call("resume_quiz", { attemptId: resultId })).isError);
     for (const number of [1, 2, 3]) {
@@ -76,6 +78,7 @@ for (const mode of ["immediate", "end"]) {
       assert.ok(!result.isError, JSON.stringify(result.content));
       return result.structuredContent;
     };
+    await view(page({ kind: "start", feedbackMode: mode }));
     assert.equal((await view(go(2))).answered, 0);
     assert.equal((await view(page())).question.category, undefined);
     assert.equal((await view(page())).page, 2);
@@ -145,6 +148,7 @@ test("exam-length quizzes use the advertised limits through completion and revie
     }));
     const created = await call("create_quiz", { topic: "Exam practice", questionCount: count, questions, feedbackMode });
     const page = async action => (await call("quiz_page", { attemptId: created._meta.attemptId, action })).structuredContent;
+    await page({ kind: "start", feedbackMode });
     await page({ kind: "go", page: count });
     assert.equal((await page()).question.category, questions.at(-1).category);
     const submitted = await page({ kind: "submit", page: count, choiceId: "choice-1" });
@@ -186,11 +190,20 @@ test("multi-answer quizzes validate sets, grade once and restore selections", { 
     assert.ok((await call("create_quiz", { topic: "Invalid", questionCount: 1, questions: [{ ...base, prompt: "Invalid key", ...key }] })).isError);
   }
   for (const feedbackMode of ["end", "immediate"]) {
-    const created = await call("create_quiz", { topic: "Mixed", questions, questionCount: 4, feedbackMode });
+    const created = await call("create_quiz", { topic: "Mixed", questions, questionCount: 4, feedbackMode: feedbackMode === "end" ? "immediate" : "end" });
     const { attemptId } = created._meta;
     const page = action => call("quiz_page", { attemptId, action });
     const go = n => ok(page({ kind: "go", page: n }));
     const submit = (n, fields) => page({ kind: "submit", page: n, ...fields });
+    const before = await ok(page());
+    assert.equal(before.question, undefined);
+    assert.equal(created.structuredContent.current, undefined);
+    assert.deepEqual(before.intro, created.structuredContent.intro);
+    assert.deepEqual(before.intro, { domains: [{ name: "Practice", count: 4 }], multipleAnswerCount: 3, explainedCount: 4 });
+    assert.ok((await submit(1, { choiceId: "choice-2" })).isError);
+    assert.ok((await page({ kind: "finish" })).isError);
+    const start = { kind: "start", feedbackMode };
+    await Promise.all([ok(page(start)), ok(page(start))]);
     await ok(submit(1, { choiceId: "choice-2" }));
     const two = await go(2);
     assert.equal(two.question.selectionCount, 2);
@@ -199,6 +212,10 @@ test("multi-answer quizzes validate sets, grade once and restore selections", { 
       { choiceIds: ["choice-2", "choice-9"] }, { choiceIds: ["choice-1", "choice-2", "choice-3"] },
       { choiceIds: ["choice-1", "choice-2"], choiceId: "choice-1" }]) assert.ok((await submit(2, fields)).isError);
 
+    const retry = await ok(page({ kind: "start", feedbackMode: feedbackMode === "end" ? "immediate" : "end" }));
+    assert.equal(retry.page, 2);
+    assert.equal(retry.answered, 1);
+    assert.equal(retry.feedbackMode, feedbackMode);
     const submitted = await ok(submit(2, { choiceIds: ["choice-2", "choice-1"] }));
     assert.deepEqual(await ok(submit(2, { choiceIds: ["choice-1", "choice-2"] })), submitted);
     assert.ok((await submit(2, { choiceIds: ["choice-1", "choice-3"] })).isError);

@@ -23,9 +23,10 @@ test("MongoDB renews unfinished attempts on activity and upgrades the old deadli
   const { attemptId } = await history.create(quiz);
   const deadline = async id => (await records.findOne({ _id: id })).purgeAt.getTime();
   assert.equal(await deadline(attemptId), start + 28 * day);
-  await records.updateOne({ _id: attemptId }, { $set: { purgeAt: new Date(start + 30 * 60_000), expiresAt: start + 30 * 60_000 } });
+  await records.updateOne({ _id: attemptId }, { $unset: { awaitingStart: "" }, $set: { purgeAt: new Date(start + 30 * 60_000), expiresAt: start + 30 * 60_000 } });
   await History.open(client, 7);
   assert.equal(await deadline(attemptId), start + 28 * day);
+  assert.equal((await history.quizPage(attemptId)).question.id, "question-1");
   t.mock.timers.tick(27 * day);
   await history.quizPage(attemptId, { kind: "go", page: 2 });
   assert.equal(await deadline(attemptId), Date.now() + 28 * day);
@@ -45,6 +46,7 @@ test("MongoDB renews unfinished attempts on activity and upgrades the old deadli
   await assert.rejects(history.quizPage(attemptId), /expired/);
 
   const { attemptId: sequential } = await history.create(quiz);
+  await history.quizPage(sequential, { kind: "start", feedbackMode: "immediate" });
   t.mock.timers.tick(day);
   await history.submit({ attemptId: sequential, questionId: "question-1", choiceId: "choice-1" });
   assert.equal(await deadline(sequential), Date.now() + 28 * day);
