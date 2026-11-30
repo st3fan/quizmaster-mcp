@@ -2,6 +2,7 @@ services:
   quizmaster:
     build: .
     environment:
+      QUIZ_DEV_ORIGIN: "${QUIZ_DEV_ORIGIN:-}"
       LOG_MCP_REQUESTS: "${LOG_MCP_REQUESTS:-1}"
       MONGODB_URI: mongodb://mongo:27017/quizmaster
       HISTORY_RETENTION_DAYS: "${HISTORY_RETENTION_DAYS:-30}"
