@@ -6,6 +6,7 @@ const categorySchema = z.string().trim().min(1).max(120).optional();
 
 export const questionSchema = z.object({
   id: z.string(),
+  selectionCount: z.int().min(2).max(6).optional(),
   category: categorySchema,
   prompt: z.string(),
   choices: z.array(choiceSchema).min(2),
@@ -23,7 +24,8 @@ export const feedbackSchema = z.object({
 
 export type Question = z.infer<typeof questionSchema>;
 
-const questionCountSchema = z.number().int().min(1).max(10);
+const maxQuestions = 75;
+const questionCountSchema = z.number().int().min(1).max(maxQuestions);
 const feedbackModeSchema = z.enum(["end", "immediate"]);
 
 function normalizedText(text: string) {
@@ -37,13 +39,22 @@ const authoredQuestionSchema = z.strictObject({
     .describe("Distinct answer options in the order they should appear."),
   explanations: z.array(z.string().trim().min(1).max(1000)).max(6).optional()
     .describe("Include by default. Supply one concise reason for each choice in the same order, explaining why it is correct or incorrect. Omit when the user asks to skip explanations."),
-  correctChoiceIndex: z.number().int().min(0).max(5)
+  correctChoiceIndices: z.array(z.int().min(0).max(5)).min(2).max(6).optional()
+    .describe("For a pick-two or pick-more question, supply the distinct zero-based indices of all correct choices instead of correctChoiceIndex."),
+  correctChoiceIndex: z.number().int().min(0).max(5).optional()
     .describe("Zero-based index of the single correct choice."),
-}).superRefine(({ choices, correctChoiceIndex, explanations }, context) => {
+}).superRefine(({ choices, correctChoiceIndex, correctChoiceIndices, explanations }, context) => {
   if (explanations && explanations.length !== choices.length) {
     context.addIssue({ code: "custom", path: ["explanations"], message: "Supply one explanation per choice." });
   }
-  if (correctChoiceIndex >= choices.length) {
+  if ((correctChoiceIndex === undefined) === (correctChoiceIndices === undefined)) {
+    context.addIssue({ code: "custom", message: "Supply exactly one answer key format." });
+  }
+  if (correctChoiceIndices && (new Set(correctChoiceIndices).size !== correctChoiceIndices.length ||
+      correctChoiceIndices.some(index => index >= choices.length))) {
+    context.addIssue({ code: "custom", path: ["correctChoiceIndices"], message: "Select distinct existing choices." });
+  }
+  if (correctChoiceIndex !== undefined && correctChoiceIndex >= choices.length) {
     context.addIssue({ code: "custom", path: ["correctChoiceIndex"], message: "Select an existing choice." });
   }
   if (new Set(choices.map(normalizedText)).size !== choices.length) {
@@ -53,10 +64,10 @@ const authoredQuestionSchema = z.strictObject({
 
 export const createQuizSchema = z.strictObject({
   topic: z.string().trim().min(1).max(120).describe("The quiz topic requested by the user."),
-  questionCount: questionCountSchema.describe("The number of questions requested by the user, from 1 to 10."),
+  questionCount: questionCountSchema.describe(`The number of questions requested by the user, from 1 to ${maxQuestions}.`),
   feedbackMode: feedbackModeSchema.optional()
     .describe("Defaults to immediate feedback after each submission. Set to end only when the user asks to defer feedback until the quiz is finished."),
-  questions: z.array(authoredQuestionSchema).min(1).max(10)
+  questions: z.array(authoredQuestionSchema).min(1).max(maxQuestions)
     .describe("The authored questions. Supply exactly questionCount distinct questions on the requested topic."),
 }).superRefine(({ questions, questionCount }, context) => {
   if (questions.length !== questionCount) {
@@ -80,25 +91,39 @@ export const quizStartSchema = z.object({
 });
 
 export const quizAttemptMetaSchema = z.object({ attemptId: z.uuid() });
-export const submitQuizAnswerSchema = submissionSchema.extend(quizAttemptMetaSchema.shape);
+const selectionFields = {
+  choiceId: z.string().min(1).optional(),
+  choiceIds: z.array(z.string().min(1)).min(2).max(6).optional(),
+};
+export const submitQuizAnswerSchema = z.strictObject({
+  ...quizAttemptMetaSchema.shape, questionId: submissionSchema.shape.questionId, ...selectionFields,
+});
 
 const explanationFields = {
   selectedExplanation: z.string().optional(),
   correctExplanation: z.string().optional(),
 };
 
+const choiceFeedbackSchema = z.array(z.object({
+  choiceId: z.string(), label: z.string(), selected: z.boolean(), correct: z.boolean(), explanation: z.string().optional(),
+}));
+
 const quizReviewAnswerSchema = z.object({
   ...explanationFields,
   category: categorySchema,
   prompt: z.string(),
-  selectedChoice: z.string(),
-  correctChoice: z.string(),
+  selectedChoice: z.string().optional(),
+  correctChoice: z.string().optional(),
+  selectedChoices: z.array(z.string()).optional(),
+  correctChoices: z.array(z.string()).optional(),
+  choiceFeedback: choiceFeedbackSchema.optional(),
   correct: z.boolean(),
 });
 
 export const quizAnswerResultSchema = z.object({
   feedback: feedbackSchema.extend({
     ...explanationFields,
+    choiceFeedback: choiceFeedbackSchema.optional(),
     correctChoiceId: z.string().optional(),
     tally: z.object({ correct: z.number().int().nonnegative(), wrong: z.number().int().nonnegative() }),
   }).optional(),
@@ -107,7 +132,7 @@ export const quizAnswerResultSchema = z.object({
     z.object({
       kind: z.literal("complete"),
       score: z.object({ correct: z.number().int().nonnegative(), total: questionCountSchema }),
-      review: z.array(quizReviewAnswerSchema).min(1).max(10).optional(),
+      review: z.array(quizReviewAnswerSchema).min(1).max(maxQuestions).optional(),
     }),
   ]),
 });
@@ -128,7 +153,7 @@ export type QuizReviewAnswer = z.infer<typeof quizReviewAnswerSchema>;
 
 export const pageActionSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("go"), page: z.int().positive() }),
-  z.object({ kind: z.literal("submit"), page: questionCountSchema, choiceId: z.string() }),
+  z.object({ kind: z.literal("submit"), page: questionCountSchema, ...selectionFields }),
   z.object({ kind: z.literal("finish") }),
 ]);
 export type PageAction = z.infer<typeof pageActionSchema>;
@@ -139,6 +164,8 @@ export const quizPageSchema = z.object({
   answered: z.int().nonnegative(),
   completed: z.boolean(),
   question: questionSchema.optional(),
+  choiceIds: selectionFields.choiceIds,
+  choiceFeedback: choiceFeedbackSchema.optional(),
   choiceId: z.string().optional(),
   correctChoiceId: z.string().optional(),
   selectedExplanation: z.string().optional(),

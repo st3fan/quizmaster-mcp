@@ -113,7 +113,7 @@ test("validates count, distinct questions, distinct choices, and the answer key"
   const invalidQuizzes = [
     { ...quiz, questionCount: 4 },
     { ...quiz, questionCount: 0, questions: [] },
-    { ...quiz, questionCount: 11, questions: Array(11).fill(quiz.questions[0]) },
+    { ...quiz, questionCount: 76, questions: Array.from({ length: 76 }, (_, i) => ({ ...quiz.questions[0], prompt: `Question ${i + 1}?` })) },
     { ...quiz, questionCount: 2, questions: [quiz.questions[0], { ...quiz.questions[0], prompt: " what  is 1 + 2? " }] },
     { ...quiz, questionCount: 1, questions: [{ ...quiz.questions[0], choices: ["3", " 3 "] }] },
     { ...quiz, questionCount: 1, questions: [{ ...quiz.questions[0], correctChoiceIndex: 2 }] },
@@ -153,7 +153,7 @@ test("limits attempts and frees capacity when attempts expire", (context) => {
   const first = attempts.create(quiz);
   for (let index = 1; index < 100; index += 1) attempts.create(quiz);
   assert.throws(() => attempts.create(quiz), /Too many quizzes/);
-  context.mock.timers.tick(30 * 60_000);
+  context.mock.timers.tick(28 * 86_400_000);
   assert.doesNotThrow(() => attempts.create(quiz));
   assert.throws(() => attempts.submit({
     attemptId: first.attemptId,
@@ -211,5 +211,21 @@ test("reveals only the relevant authored explanations when feedback is due", asy
         assert.doesNotMatch(JSON.stringify(result), /Exact sum|One too many/);
       }
     }
+  }
+});
+
+test("sequential scoring accepts multi-answer sets and preserves order-independent retries", async context => {
+  const call = await connect(context);
+  const question = { prompt: "Pick two", choices: ["A", "B", "C"], correctChoiceIndices: [0, 2] };
+  for (const feedbackMode of ["immediate", "end"]) {
+    const created = await call("create_quiz", { topic: "Sets", questionCount: 1, questions: [question], feedbackMode });
+    const submit = choiceIds => call("submit_quiz_answer", {
+      attemptId: created._meta.attemptId, questionId: "question-1", choiceIds,
+    });
+    const first = await submit(["choice-3", "choice-1"]);
+    assert.deepEqual(first.structuredContent.progression.score, { correct: 1, total: 1 });
+    assert.deepEqual(await submit(["choice-1", "choice-3"]), first);
+    if (feedbackMode === "immediate") assert.equal(first.structuredContent.feedback.choiceFeedback.length, 2);
+    else assert.deepEqual(first.structuredContent.progression.review[0].correctChoices, ["A", "C"]);
   }
 });
