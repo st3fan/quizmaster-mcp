@@ -15,7 +15,7 @@ type GradedAnswer = {
   questionId: string;
   choiceId: string;
   review: QuizReviewAnswer;
-  result: QuizAnswerResult;
+  result?: QuizAnswerResult;
 };
 
 export type Attempt = {
@@ -74,7 +74,7 @@ export function initialQuestion(input: CreateQuizInput, attempt: Attempt): QuizS
 export function gradeAnswer(attempt: Attempt, questionId: string, choiceId: string): QuizAnswerResult {
   const previous = attempt.answers.find((answer) => answer.questionId === questionId);
   if (previous) {
-    if (previous.choiceId === choiceId) return previous.result;
+    if (previous.choiceId === choiceId && previous.result) return previous.result;
     throw new Error("This question already has a scored answer.");
   }
 
@@ -83,23 +83,9 @@ export function gradeAnswer(attempt: Attempt, questionId: string, choiceId: stri
   if (current?.question.id !== questionId) {
     throw new Error("Answer the current question before continuing.");
   }
-  const selectedChoice = current.question.choices.find(({ id }) => id === choiceId);
-  if (!selectedChoice) {
-    throw new Error("Unknown answer choice.");
-  }
-
-  const correct = choiceId === current.correctChoice.id;
-  const explanations = current.explanations ? {
-    correctExplanation: current.explanations[current.correctChoice.id],
-    ...(!correct && { selectedExplanation: current.explanations[choiceId] }),
-  } : {};
-  const review = {
-    ...explanations,
-    prompt: current.question.prompt,
-    selectedChoice: selectedChoice.label,
-    correctChoice: current.correctChoice.label,
-    correct,
-  };
+  const review = reviewChoice(current, choiceId);
+  const { correct, selectedExplanation, correctExplanation } = review;
+  const explanations = { ...(selectedExplanation && { selectedExplanation }), ...(correctExplanation && { correctExplanation }) };
   const next = attempt.questions[index + 1];
   const correctCount = attempt.answers.filter((answer) => answer.review.correct).length + Number(correct);
   const result: QuizAnswerResult = {
@@ -126,4 +112,24 @@ export function gradeAnswer(attempt: Attempt, questionId: string, choiceId: stri
 
   attempt.answers.push({ questionId, choiceId, review, result });
   return result;
+}
+
+export function reviewChoice(current: Attempt["questions"][number], choiceId: string): QuizReviewAnswer {
+  const selectedChoice = current.question.choices.find(({ id }) => id === choiceId);
+  if (!selectedChoice) {
+    throw new Error("Unknown answer choice.");
+  }
+
+  const correct = choiceId === current.correctChoice.id;
+  const explanations = current.explanations ? {
+    correctExplanation: current.explanations[current.correctChoice.id],
+    ...(!correct && { selectedExplanation: current.explanations[choiceId] }),
+  } : {};
+  return {
+    ...explanations,
+    prompt: current.question.prompt,
+    selectedChoice: selectedChoice.label,
+    correctChoice: current.correctChoice.label,
+    correct,
+  };
 }

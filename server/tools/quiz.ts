@@ -6,6 +6,8 @@ import {
   feedbackSchema,
   quizAttemptMetaSchema,
   resumeQuizSchema,
+  pageActionSchema,
+  quizPageSchema,
   questionSchema,
   quizAnswerResultSchema,
   quizStartSchema,
@@ -73,6 +75,17 @@ export function registerQuizTools(server: McpServer, widgetUri: string, history?
   });
 
   if (history) {
+    registerAppTool(server, "quiz_page", {
+      title: "Navigate or answer a quiz",
+      description: "Restore progress, navigate to a page, submit a choice, or finish the quiz.",
+      inputSchema: quizAttemptMetaSchema.extend({ action: pageActionSchema.optional() }),
+      outputSchema: quizPageSchema,
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+      _meta: { ui: { visibility: ["app"] } },
+    }, async ({ attemptId, action }) => ({
+      structuredContent: await history.quizPage(attemptId, action), content: [],
+    }));
+
     registerAppTool(server, "resume_quiz", {
       title: "Resume quiz",
       description: "Restore the widget from its saved attempt.",

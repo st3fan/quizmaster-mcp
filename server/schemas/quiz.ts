@@ -120,3 +120,25 @@ export type QuizStart = z.infer<typeof quizStartSchema>;
 export type QuizAnswerInput = z.infer<typeof submitQuizAnswerSchema>;
 export type QuizAnswerResult = z.infer<typeof quizAnswerResultSchema>;
 export type QuizReviewAnswer = z.infer<typeof quizReviewAnswerSchema>;
+
+export const pageActionSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("go"), page: z.int().positive() }),
+  z.object({ kind: z.literal("submit"), page: questionCountSchema, choiceId: z.string() }),
+  z.object({ kind: z.literal("finish") }),
+]);
+export type PageAction = z.infer<typeof pageActionSchema>;
+
+export const quizPageSchema = z.object({
+  page: z.int().positive(),
+  answered: z.int().nonnegative(),
+  completed: z.boolean(),
+  question: questionSchema.optional(),
+  choiceId: z.string().optional(),
+  correctChoiceId: z.string().optional(),
+  selectedExplanation: z.string().optional(),
+  correctExplanation: z.string().optional(),
+  tally: z.object({ correct: z.int(), wrong: z.int() }).optional(),
+  summary: z.string().optional(),
+  summaryPendingUntil: z.string().optional(),
+});
+export type QuizPage = z.infer<typeof quizPageSchema>;

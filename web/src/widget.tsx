@@ -4,18 +4,17 @@ import {
   applyHostStyleVariables,
   type McpUiHostContext,
 } from "@modelcontextprotocol/ext-apps";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import {
   feedbackSchema,
   questionSchema,
-  quizAnswerResultSchema,
+  quizPageSchema,
   quizAttemptMetaSchema,
   quizStartSchema,
-  resumeQuizSchema,
+  type PageAction,
   type Question,
-  type QuizAnswerResult,
-  type QuizReviewAnswer,
+  type QuizPage,
   type QuizStart,
 } from "../../server/schemas/quiz.js";
 
@@ -34,14 +33,17 @@ function AnswerContent({ label, correct, explanation }: { label: string; correct
   );
 }
 
-function QuestionForm({ question, checkAnswer, locked = false, feedback, actionLabel = "Check answer" }: {
+function QuestionForm({ question, checkAnswer, locked = false, feedback, initialChoice = "", navigation, busy = false, actionLabel = "Check answer" }: {
   question: Question;
   checkAnswer: (choiceId: string) => Promise<string>;
   locked?: boolean;
-  feedback?: QuizAnswerResult["feedback"];
+  feedback?: Pick<QuizPage, "correctChoiceId" | "selectedExplanation" | "correctExplanation">;
+  initialChoice?: string;
+  navigation?: ReactNode;
+  busy?: boolean;
   actionLabel?: string;
 }) {
-  const [selectedChoice, setSelectedChoice] = useState("");
+  const [selectedChoice, setSelectedChoice] = useState(initialChoice);
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState("");
 
@@ -61,7 +63,7 @@ function QuestionForm({ question, checkAnswer, locked = false, feedback, actionL
 
   return (
     <>
-      <fieldset disabled={submitting || locked}>
+      <fieldset disabled={submitting || locked || busy}>
         <legend>{question.prompt}</legend>
         <div className="choices">
           {question.choices.map((choice) => (
@@ -78,7 +80,8 @@ function QuestionForm({ question, checkAnswer, locked = false, feedback, actionL
               />
               <AnswerContent
                 label={choice.label}
-                correct={choice.id === selectedChoice ? feedback?.correct : choice.id === feedback?.correctChoiceId || undefined}
+                correct={feedback?.correctChoiceId && (choice.id === selectedChoice || choice.id === feedback.correctChoiceId)
+                  ? choice.id === feedback.correctChoiceId : undefined}
                 explanation={choice.id === feedback?.correctChoiceId ? feedback.correctExplanation
                   : choice.id === selectedChoice ? feedback?.selectedExplanation : undefined}
               />
@@ -86,12 +89,15 @@ function QuestionForm({ question, checkAnswer, locked = false, feedback, actionL
           ))}
         </div>
       </fieldset>
-      {!locked && (
-        <button type="button" disabled={!selectedChoice || submitting} onClick={submitAnswer}>
-          {submitting ? "Submitting…" : actionLabel}
-        </button>
-      )}
-      <p className={feedback?.correctChoiceId || feedback?.correct ? "visually-hidden" : "feedback"} role="status">{message}</p>
+      <div className="quiz-actions">
+        {!locked && (
+          <button type="button" disabled={!selectedChoice || submitting || busy} onClick={submitAnswer}>
+            {submitting ? "Submitting…" : actionLabel}
+          </button>
+        )}
+        {navigation}
+      </div>
+      <p className={feedback?.correctChoiceId ? "visually-hidden" : "feedback"} role="status">{message}</p>
     </>
   );
 }
@@ -109,65 +115,30 @@ function DemoQuiz({ app, question }: { app: App; question: Question }) {
   return <QuestionForm question={question} checkAnswer={checkAnswer} />;
 }
 
-function QuizReview({ answers }: { answers: QuizReviewAnswer[] }) {
-  const [index, setIndex] = useState(0);
-  const answer = answers[index];
-
-  return (
-    <section className="quiz-review" aria-label="Answer review">
-      <div aria-live="polite">
-        <h2>Review question {index + 1} of {answers.length}</h2>
-        <p>{answer.prompt}</p>
-        <div className="choices">
-          <div className="choice">
-            <AnswerContent label={answer.selectedChoice} correct={answer.correct}
-              explanation={answer.correct ? answer.correctExplanation : answer.selectedExplanation} />
-          </div>
-          {!answer.correct && (
-            <div className="choice">
-              <AnswerContent label={answer.correctChoice} correct explanation={answer.correctExplanation} />
-            </div>
-          )}
-        </div>
-      </div>
-      {answers.length > 1 && (
-        <div className="review-controls">
-          <button type="button" disabled={index === 0} onClick={() => setIndex(index - 1)}>
-            Previous answer
-          </button>
-          <button type="button" disabled={index === answers.length - 1} onClick={() => setIndex(index + 1)}>
-            Next answer
-          </button>
-        </div>
-      )}
-    </section>
-  );
-}
-
 type TopicQuizProps = {
   app: App;
   quiz: QuizStart;
   attemptId: string;
 };
 
-type SavedQuiz = ReturnType<typeof resumeQuizSchema.parse>;
+
 
 function ResumeQuiz(props: TopicQuizProps) {
   const { app, attemptId } = props;
-  const [saved, setSaved] = useState<SavedQuiz>();
+  const [saved, setSaved] = useState<QuizPage>();
   const [error, setError] = useState("");
   useEffect(() => {
     let active = true;
     async function load() {
       try {
-        const result = await app.callServerTool({ name: "resume_quiz", arguments: { attemptId } });
+        const result = await app.callServerTool({ name: "quiz_page", arguments: { attemptId } });
         if (!active) return;
         if (result.isError) {
           const detail = result.content.find(item => item.type === "text");
           setError(detail?.text ?? "This quiz is unavailable.");
           return;
         }
-        setSaved(resumeQuizSchema.parse(result.structuredContent));
+        setSaved(quizPageSchema.parse(result.structuredContent));
       } catch {
         if (active) setError("Couldn’t load saved progress. Reload to try again.");
       }
@@ -180,13 +151,11 @@ function ResumeQuiz(props: TopicQuizProps) {
   return <TopicQuiz {...props} saved={saved} />;
 }
 
-function TopicQuiz({ app, quiz, attemptId, saved }: TopicQuizProps & { saved: SavedQuiz }) {
-  const [current, setCurrent] = useState(saved.current);
-  const [grade, setGrade] = useState<QuizAnswerResult | undefined>(saved.completed);
-  const [tally, setTally] = useState(saved.tally ?? { correct: 0, wrong: 0 });
+function TopicQuiz({ app, quiz, attemptId, saved }: TopicQuizProps & { saved: QuizPage }) {
+  const [state, setState] = useState(saved);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
   const feedbackAtEnd = quiz.feedbackMode === "end";
-
-  const [showResults, setShowResults] = useState(Boolean(saved.completed));
   const [summary, setSummary] = useState(saved.summary);
   const [pendingUntil, setPendingUntil] = useState(Date.parse(saved.summaryPendingUntil ?? "") || 0);
 
@@ -196,9 +165,9 @@ function TopicQuiz({ app, quiz, attemptId, saved }: TopicQuizProps & { saved: Sa
     let timer: ReturnType<typeof setTimeout>;
     async function poll() {
       try {
-        const response = await app.callServerTool({ name: "resume_quiz", arguments: { attemptId } });
+        const response = await app.callServerTool({ name: "quiz_page", arguments: { attemptId } });
         if (!active) return;
-        const state = resumeQuizSchema.parse(response.structuredContent);
+        const state = quizPageSchema.parse(response.structuredContent);
         if (state.summary) {
           setSummary(state.summary);
           return;
@@ -237,58 +206,62 @@ function TopicQuiz({ app, quiz, attemptId, saved }: TopicQuizProps & { saved: Sa
     }
   }
 
-  async function checkAnswer(choiceId: string) {
-    const result = await app.callServerTool({
-      name: "submit_quiz_answer",
-      arguments: { attemptId, questionId: current.question.id, choiceId },
-    });
-    if (result.isError) {
-      const detail = result.content.find((item) => item.type === "text");
-      if (detail) return detail.text;
-      throw new Error("Quiz answer rejected");
-    }
-    const answer = quizAnswerResultSchema.parse(result.structuredContent);
-    if (feedbackAtEnd && answer.progression.kind === "next") {
-      setCurrent(answer.progression.next);
+  async function act(action: PageAction) {
+    setBusy(true);
+    setError("");
+    try {
+      const response = await app.callServerTool({ name: "quiz_page", arguments: { attemptId, action } });
+      if (response.isError) throw new Error(response.content.find(item => item.type === "text")?.text);
+      const next = quizPageSchema.parse(response.structuredContent);
+      setState(next);
+      if (action.kind === "finish" && next.completed) void requestSummary();
+      return action.kind === "submit" ? "Answer recorded." : "";
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "Couldn’t update the quiz. Please try again.");
       return "";
+    } finally {
+      setBusy(false);
     }
-    if (answer.progression.kind === "complete") {
-      if (feedbackAtEnd) setShowResults(true);
-      void requestSummary();
-    }
-    setGrade(answer);
-    if (answer.feedback) setTally(answer.feedback.tally);
-    return answer.feedback?.message ?? "";
   }
 
-  const progression = grade?.progression;
-  if (showResults && progression?.kind === "complete") {
+  const { page, question, tally } = state;
+  const finish = !state.completed && page === quiz.questionCount;
+  const navigation = (
+    <nav className="quiz-navigation" aria-label="Quiz pages">
+      <button type="button" disabled={busy || page === 1}
+        onClick={() => void act({ kind: "go", page: page - 1 })}>Back</button>
+      <button type="button" disabled={busy || !question}
+        onClick={() => void act(finish ? { kind: "finish" } : { kind: "go", page: page + 1 })}>
+        {finish ? "Finish" : "Next"}
+      </button>
+    </nav>
+  );
+  if (!question) {
     return (
       <>
-        <header className="quiz-heading">
-          <h2>{quiz.topic}</h2>
-        </header>
+        <header className="quiz-heading"><h2>{quiz.topic}</h2></header>
         <section className="quiz-score" aria-live="polite">
           <h2>Final score</h2>
-          <p>{progression.score.correct} out of {progression.score.total}</p>
+          <p>{tally?.correct} out of {quiz.questionCount}</p>
+          {state.answered < quiz.questionCount && <p>{quiz.questionCount - state.answered} skipped</p>}
           {summary ? <p className="quiz-summary">{summary}</p> : pendingUntil > Date.now() && <p>Preparing your summary…</p>}
         </section>
-        {progression.review && <QuizReview answers={progression.review} />}
+        {navigation}
+        {error && <p role="alert">{error}</p>}
       </>
     );
   }
-  const answeredQuestions = current.number - 1 + Number(grade !== undefined);
   return (
     <>
       <header className="quiz-heading">
         <div className="quiz-status-row">
           <div className="quiz-progress">
-            <progress className="quiz-progress-bar" aria-label="Questions answered" value={answeredQuestions} max={quiz.questionCount} />
+            <progress className="quiz-progress-bar" aria-label="Questions answered" value={state.answered} max={quiz.questionCount} />
             <p className="quiz-index" aria-live="polite">
-              <span className="visually-hidden">{`Question ${current.number} of ${quiz.questionCount}`}</span>
-              <span aria-hidden="true">{current.number} / {quiz.questionCount}</span>
+              <span className="visually-hidden">{`Question ${page} of ${quiz.questionCount}`}</span>
+              <span aria-hidden="true">{page} / {quiz.questionCount}</span>
             </p>
-            {!feedbackAtEnd && (
+            {tally && (
               <div className="quiz-tally" role="group" aria-label="Running score" aria-live="polite" aria-atomic="true">
                 <span className="result-pill result-wrong">
                   <span aria-hidden="true">×</span> {tally.wrong}<span className="visually-hidden"> wrong</span>
@@ -303,24 +276,18 @@ function TopicQuiz({ app, quiz, attemptId, saved }: TopicQuizProps & { saved: Sa
         <h2>{quiz.topic}</h2>
       </header>
       <QuestionForm
-        key={current.question.id}
-        question={current.question}
-        checkAnswer={checkAnswer}
-        locked={!!grade}
-        feedback={grade?.feedback}
+        key={question.id}
+        question={question}
+        initialChoice={state.choiceId}
+        checkAnswer={choiceId => act({ kind: "submit", page, choiceId })}
+        locked={state.completed || !!state.choiceId}
+        feedback={state}
+        navigation={navigation}
+        busy={busy}
         actionLabel={feedbackAtEnd ? "Submit answer" : "Check answer"}
       />
-      {progression?.kind === "next" && (
-        <button type="button" onClick={() => {
-          setCurrent(progression.next);
-          setGrade(undefined);
-        }}>
-          Next question
-        </button>
-      )}
-      {progression?.kind === "complete" && (
-        <button type="button" onClick={() => setShowResults(true)}>View results</button>
-      )}
+      {state.completed && !state.choiceId && <p>Skipped</p>}
+      {error && <p role="alert">{error}</p>}
     </>
   );
 }

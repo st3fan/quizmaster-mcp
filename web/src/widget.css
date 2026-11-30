@@ -140,10 +140,25 @@ body {
   margin: 0 0 0.5rem;
 }
 
-.review-controls {
+.quiz-actions,
+.quiz-navigation {
+  align-items: center;
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
+}
+
+.quiz-navigation {
+  margin-inline-start: auto;
+  justify-content: flex-end;
+}
+
+.quiz-score + .quiz-navigation {
+  margin-top: 1rem;
+}
+
+@media (max-width: 360px) {
+  .quiz-actions button { padding-inline: 0.6rem; }
 }
 
 fieldset {
