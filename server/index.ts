@@ -11,10 +11,16 @@ import { History } from "./storage/history.js";
 const database = new MongoClient(process.env.MONGODB_URI ?? "mongodb://127.0.0.1:27017/quizmaster");
 const history = await History.open(database, Number(process.env.HISTORY_RETENTION_DAYS ?? 30));
 
-const widgetUri = "ui://widget/quiz-v4.html";
+const releaseUri = "ui://widget/quiz-v4.html";
+const devUri = "ui://widget/quiz-dev.html";
+const devOrigin = process.env.QUIZ_DEV_ORIGIN && new URL(process.env.QUIZ_DEV_ORIGIN);
+if (devOrigin && (devOrigin.protocol !== "https:" || devOrigin.href !== devOrigin.origin + "/")) {
+  throw new Error("QUIZ_DEV_ORIGIN must be a public HTTPS origin without a path, credentials, query or fragment.");
+}
+const widgetUri = devOrigin ? devUri : releaseUri;
 const widgetScript = readFileSync(new URL("../../web/dist/widget.js", import.meta.url), "utf8");
 const widgetStyles = readFileSync(new URL("../../web/dist/widget.css", import.meta.url), "utf8");
-const widgetHtml = `<!doctype html>
+const releaseHtml = `<!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8">
@@ -28,12 +34,32 @@ const widgetHtml = `<!doctype html>
   </body>
 </html>`;
 
+const devHtml = devOrigin && `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Quizmaster</title>
+    <link rel="stylesheet" href="${devOrigin.origin}/dev/widget.css">
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="${devOrigin.origin}/dev/widget.js"></script>
+  </body>
+</html>`;
+
 function createQuizServer() {
   const server = new McpServer({ name: "quizmaster-mcp", version: "0.1.0" });
 
-  for (const uri of [widgetUri, "ui://widget/quiz-v3.html", "ui://widget/quiz-v2.html", "ui://widget/quiz.html"]) {
-    registerAppResource(server, uri === widgetUri ? "quiz-widget" : uri, uri, {}, async () => ({
-      contents: [{ uri, mimeType: RESOURCE_MIME_TYPE, text: widgetHtml }],
+  if (devHtml && devOrigin) {
+    registerAppResource(server, "quiz-widget-dev", devUri, {}, async () => ({
+      contents: [{ uri: devUri, mimeType: RESOURCE_MIME_TYPE, text: devHtml,
+        _meta: { ui: { csp: { resourceDomains: [devOrigin.origin] } } } }],
+    }));
+  }
+  for (const uri of [releaseUri, "ui://widget/quiz-v3.html", "ui://widget/quiz-v2.html", "ui://widget/quiz.html"]) {
+    registerAppResource(server, uri === releaseUri ? "quiz-widget" : uri, uri, {}, async () => ({
+      contents: [{ uri, mimeType: RESOURCE_MIME_TYPE, text: releaseHtml }],
     }));
   }
   registerQuizTools(server, widgetUri, history);
@@ -46,7 +72,23 @@ const port = Number(process.env.PORT ?? 8787);
 const logRequests = (process.env.LOG_MCP_REQUESTS ?? (process.env.NODE_ENV === "production" ? "0" : "1")) === "1";
 
 const httpServer = createServer(async (request, response) => {
-  if (request.url?.split("?", 1)[0] !== "/mcp") {
+  const path = request.url?.split("?", 1)[0];
+  if (devOrigin && (path === "/dev/widget.js" || path === "/dev/widget.css")) {
+    if (request.method !== "GET" && request.method !== "HEAD") {
+      response.writeHead(405, { Allow: "GET, HEAD" }).end();
+      return;
+    }
+    const script = path === "/dev/widget.js";
+    response.writeHead(200, {
+      "Content-Type": script ? "text/javascript; charset=utf-8" : "text/css; charset=utf-8",
+      "Cache-Control": "no-store",
+      "Access-Control-Allow-Origin": "*",
+      "Cross-Origin-Resource-Policy": "cross-origin",
+      "X-Content-Type-Options": "nosniff",
+    }).end(request.method === "HEAD" ? undefined : script ? widgetScript : widgetStyles);
+    return;
+  }
+  if (path !== "/mcp") {
     response.writeHead(404).end();
     return;
   }

@@ -16,11 +16,17 @@ For a containerized local run, use `docker compose up --build`. Both methods ser
 
 Development runs log the MCP method, tool name, and HTTP status. Follow the Compose logs with `docker compose logs -f quizmaster`. Set `LOG_MCP_REQUESTS=0` to disable request logging.
 
+## Development preview
+
+Set `QUIZ_DEV_ORIGIN=https://your-funnel-host.ts.net` in a local `.env` file alongside `compose.yaml` to enable dev mode. Use the HTTPS origin that routes to Quizmaster. Run `./scripts/rebuild.sh` to build, restart in the background, and verify the preview. Use `--clean` for a no-cache Docker build.
+
+Refresh the ChatGPT connection when switching modes. Dev mode advertises a stable HTML shell at `ui://widget/quiz-dev.html`; each newly mounted widget loads JavaScript and CSS from the development origin with `Cache-Control: no-store`. Rebuild and open a fresh widget to test bundle-only edits. Refresh the connection again after changes to tool metadata, the shell, origin, or CSP. Unset the variable for the self-contained release widget.
+
 ## Verify the tools
 
 Run `npx @modelcontextprotocol/inspector`, select **Streamable HTTP**, and connect through the Inspector proxy to `http://127.0.0.1:8787/mcp`.
 
-1. List tools and verify that `create_quiz` points to `ui://widget/quiz-v4.html`.
+1. List tools and verify that `create_quiz` points to the configured dev or release widget.
 2. Call `create_quiz` with a `topic`, a `questionCount` between 1 and 10, and a matching `questions` array. Each question takes a `prompt`, a list of `choices`, and a zero-based `correctChoiceIndex`. `feedbackMode` is optional and defaults to `end`. Set it to `immediate` to get feedback after each submission. The result contains the first question and an `attemptId` in `_meta`.
 3. Call `submit_quiz_answer` with that `attemptId` and the displayed `questionId` and `choiceId`. The result contains the next question or final score. With the default mode, the final result includes an answer review. With immediate feedback, each result includes the grade and feedback for that answer.
 

@@ -17,4 +17,4 @@ This repository uses **Stefan's Development Lifecycle**, the user-installed Code
 
 ## Project-specific agent guidance
 
-Add repository-specific build/test commands, architecture constraints, security boundaries, and operational safeguards here. This section is never overwritten by `$sdlc bootstrap`.
+When an implementation is tested and ready for Stefan to review, run `./scripts/rebuild.sh` in the shared checkout. It refreshes the local Compose preview and verifies MCP tool discovery and widget loading. Report its result. Use the configured development origin from the local Compose environment.
