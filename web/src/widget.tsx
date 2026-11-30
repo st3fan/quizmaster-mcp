@@ -20,11 +20,26 @@ import {
   type QuizStart,
 } from "../../server/schemas/quiz.js";
 
-function QuestionForm({ question, checkAnswer, locked = false, correct, actionLabel = "Check answer" }: {
+function AnswerContent({ label, correct, explanation }: { label: string; correct?: boolean; explanation?: string }) {
+  return (
+    <>
+      <span className="choice-text">{label}
+        {explanation && <span className="choice-explanation">{explanation}</span>}
+      </span>
+      {correct !== undefined && (
+        <span className={`result-pill ${correct ? "result-correct" : "result-wrong"}`}>
+          {correct ? "Correct" : "Incorrect"}
+        </span>
+      )}
+    </>
+  );
+}
+
+function QuestionForm({ question, checkAnswer, locked = false, feedback, actionLabel = "Check answer" }: {
   question: Question;
   checkAnswer: (choiceId: string) => Promise<string>;
   locked?: boolean;
-  correct?: boolean;
+  feedback?: QuizAnswerResult["feedback"];
   actionLabel?: string;
 }) {
   const [selectedChoice, setSelectedChoice] = useState("");
@@ -62,12 +77,12 @@ function QuestionForm({ question, checkAnswer, locked = false, correct, actionLa
                   setMessage("");
                 }}
               />
-              <span className="choice-text">{choice.label}</span>
-              {correct !== undefined && selectedChoice === choice.id && (
-                <span className={`result-pill ${correct ? "result-correct" : "result-wrong"}`} aria-hidden="true">
-                  {correct ? "Correct" : "Incorrect"}
-                </span>
-              )}
+              <AnswerContent
+                label={choice.label}
+                correct={choice.id === selectedChoice ? feedback?.correct : choice.id === feedback?.correctChoiceId || undefined}
+                explanation={choice.id === feedback?.correctChoiceId ? feedback.correctExplanation
+                  : choice.id === selectedChoice ? feedback?.selectedExplanation : undefined}
+              />
             </label>
           ))}
         </div>
@@ -77,7 +92,7 @@ function QuestionForm({ question, checkAnswer, locked = false, correct, actionLa
           {submitting ? "Submitting…" : actionLabel}
         </button>
       )}
-      <p className={correct ? "visually-hidden" : "feedback"} role="status">{message}</p>
+      <p className={feedback?.correctChoiceId || feedback?.correct ? "visually-hidden" : "feedback"} role="status">{message}</p>
     </>
   );
 }
@@ -104,17 +119,17 @@ function QuizReview({ answers }: { answers: QuizReviewAnswer[] }) {
       <div aria-live="polite">
         <h2>Review question {index + 1} of {answers.length}</h2>
         <p>{answer.prompt}</p>
-        <p><strong>{answer.correct ? "Correct" : "Incorrect"}</strong></p>
-        <dl>
-          <dt>Your answer</dt>
-          <dd>{answer.selectedChoice}</dd>
+        <div className="choices">
+          <div className="choice">
+            <AnswerContent label={answer.selectedChoice} correct={answer.correct}
+              explanation={answer.correct ? answer.correctExplanation : answer.selectedExplanation} />
+          </div>
           {!answer.correct && (
-            <>
-              <dt>Correct answer</dt>
-              <dd>{answer.correctChoice}</dd>
-            </>
+            <div className="choice">
+              <AnswerContent label={answer.correctChoice} correct explanation={answer.correctExplanation} />
+            </div>
           )}
-        </dl>
+        </div>
       </div>
       {answers.length > 1 && (
         <div className="review-controls">
@@ -227,7 +242,7 @@ function TopicQuiz({ app, quiz, attemptId, viewControl, saved }: TopicQuizProps 
           question={current.question}
           checkAnswer={checkAnswer}
           locked={!!grade}
-          correct={grade?.feedback?.correct}
+          feedback={grade?.feedback}
           actionLabel={feedbackAtEnd ? "Submit answer" : "Check answer"}
         />
       )}

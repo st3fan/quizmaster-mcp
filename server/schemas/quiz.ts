@@ -31,9 +31,14 @@ const authoredQuestionSchema = z.strictObject({
   prompt: z.string().trim().min(1).max(500),
   choices: z.array(z.string().trim().min(1).max(200)).min(2).max(6)
     .describe("Distinct answer options in the order they should appear."),
+  explanations: z.array(z.string().trim().min(1).max(1000)).max(6).optional()
+    .describe("Include by default. Supply one concise reason for each choice in the same order, explaining why it is correct or incorrect. Omit when the user asks to skip explanations."),
   correctChoiceIndex: z.number().int().min(0).max(5)
     .describe("Zero-based index of the single correct choice."),
-}).superRefine(({ choices, correctChoiceIndex }, context) => {
+}).superRefine(({ choices, correctChoiceIndex, explanations }, context) => {
+  if (explanations && explanations.length !== choices.length) {
+    context.addIssue({ code: "custom", path: ["explanations"], message: "Supply one explanation per choice." });
+  }
   if (correctChoiceIndex >= choices.length) {
     context.addIssue({ code: "custom", path: ["correctChoiceIndex"], message: "Select an existing choice." });
   }
@@ -73,7 +78,13 @@ export const quizStartSchema = z.object({
 export const quizAttemptMetaSchema = z.object({ attemptId: z.uuid() });
 export const submitQuizAnswerSchema = submissionSchema.extend(quizAttemptMetaSchema.shape);
 
+const explanationFields = {
+  selectedExplanation: z.string().optional(),
+  correctExplanation: z.string().optional(),
+};
+
 const quizReviewAnswerSchema = z.object({
+  ...explanationFields,
   prompt: z.string(),
   selectedChoice: z.string(),
   correctChoice: z.string(),
@@ -82,6 +93,8 @@ const quizReviewAnswerSchema = z.object({
 
 export const quizAnswerResultSchema = z.object({
   feedback: feedbackSchema.extend({
+    ...explanationFields,
+    correctChoiceId: z.string().optional(),
     tally: z.object({ correct: z.number().int().nonnegative(), wrong: z.number().int().nonnegative() }),
   }).optional(),
   progression: z.discriminatedUnion("kind", [

@@ -20,7 +20,7 @@ Development runs log the MCP method, tool name, and HTTP status. Follow the Comp
 
 Run `npx @modelcontextprotocol/inspector`, select **Streamable HTTP**, and connect through the Inspector proxy to `http://127.0.0.1:8787/mcp`.
 
-1. List tools and verify that `create_quiz` points to `ui://widget/quiz-v2.html`.
+1. List tools and verify that `create_quiz` points to `ui://widget/quiz-v3.html`.
 2. Call `create_quiz` with a `topic`, a `questionCount` between 1 and 10, and a matching `questions` array. Each question takes a `prompt`, a list of `choices`, and a zero-based `correctChoiceIndex`. `feedbackMode` is optional and defaults to `end`. Set it to `immediate` to get feedback after each submission. The result contains the first question and an `attemptId` in `_meta`.
 3. Call `submit_quiz_answer` with that `attemptId` and the displayed `questionId` and `choiceId`. The result contains the next question or final score. With the default mode, the final result includes an answer review. With immediate feedback, each result includes the grade and feedback for that answer.
 
@@ -34,7 +34,9 @@ In a new conversation, select Quizmaster and ask **“Create a quiz with 5 quest
 
 Select the fullscreen icon to enlarge the quiz when your MCP Apps host offers it. In fullscreen, the icon switches to **Exit fullscreen** when the host supports returning to the inline view.
 
-ChatGPT creates the questions and answer key. Reloading the original quiz widget resumes at the first unanswered question. A completed attempt reopens at the final score, including the answer review in deferred-feedback mode.
+ChatGPT creates the questions and answer key. Quizmaster asks ChatGPT to write a reason for each choice by default. Ask for **“a quiz without explanations”** to skip them. The widget explains the correct answer and, when applicable, the selected wrong answer when feedback is due.
+
+Reloading the original quiz widget resumes at the first unanswered question. A completed attempt reopens at the final score, including the answer review in deferred-feedback mode.
 
 Active attempts expire after 30 minutes. Completed topic quizzes survive container rebuilds on the MongoDB volume and expire after 30 days by default. Set `HISTORY_RETENTION_DAYS` to change the retention of newly completed quizzes.
 

@@ -47,7 +47,7 @@ test("gives immediate feedback, grades once each, and returns the exact score", 
 
   const first = await submit("question-1", "choice-2");
   assert.deepEqual(first.structuredContent.feedback, {
-    correct: false, message: "Incorrect. The correct answer is 3.", tally: { correct: 0, wrong: 1 },
+    correctChoiceId: "choice-1", correct: false, message: "Incorrect. The correct answer is 3.", tally: { correct: 0, wrong: 1 },
   });
   assert.equal(first.structuredContent.progression.next.number, 2);
   assert.equal(first.structuredContent.progression.next.question.correctChoiceIndex, undefined);
@@ -174,5 +174,42 @@ test("keeps the demo question and repeatable grading working", async (context) =
   for (const [choiceId, correct] of [["europa", false], ["titan", true]]) {
     const answer = await call("submit_answer", { questionId: demo.structuredContent.id, choiceId });
     assert.equal(answer.structuredContent.correct, correct);
+  }
+});
+
+test("reveals only the relevant authored explanations when feedback is due", async context => {
+  const call = await connect(context);
+  const questions = quiz.questions.map(question => ({
+    ...question, choices: [...question.choices, "Neither"],
+    explanations: ["Exact sum.", "One too many.", "One option is the sum."],
+  }));
+  for (const explanations of [[], ["Exact sum.", " ", "Neither."]]) {
+    const invalid = await call("create_quiz", { ...quiz, questions: [{ ...questions[0], explanations }], questionCount: 1 });
+    assert.ok(invalid.isError);
+  }
+  for (const feedbackMode of ["immediate", "end"]) {
+    const created = await call("create_quiz", { ...quiz, questions, feedbackMode });
+    assert.doesNotMatch(JSON.stringify(created), /Exact sum|One too many|One option is the sum/);
+    const { attemptId } = created._meta;
+    for (let i = 0; i < questions.length; i++) {
+      const result = await call("submit_quiz_answer", {
+        attemptId, questionId: `question-${i + 1}`, choiceId: i === 0 ? "choice-2" : "choice-1",
+      });
+      assert.doesNotMatch(JSON.stringify(result), /One option is the sum/);
+      if (feedbackMode === "immediate") {
+        const { feedback } = result.structuredContent;
+        assert.equal(feedback.correctExplanation, "Exact sum.");
+        assert.equal(feedback.selectedExplanation, i === 0 ? "One too many." : undefined);
+        assert.equal(feedback.correctChoiceId, "choice-1");
+      } else if (i === questions.length - 1) {
+        const { review } = result.structuredContent.progression;
+        assert.equal(review[0].selectedExplanation, "One too many.");
+        assert.equal(review[0].correctExplanation, "Exact sum.");
+        assert.equal(review[1].selectedExplanation, undefined);
+        assert.equal(review[1].correctExplanation, "Exact sum.");
+      } else {
+        assert.doesNotMatch(JSON.stringify(result), /Exact sum|One too many/);
+      }
+    }
   }
 });
