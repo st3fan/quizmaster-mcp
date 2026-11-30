@@ -20,7 +20,7 @@ type GradedAnswer = {
 
 export type Attempt = {
   feedbackMode: QuizStart["feedbackMode"];
-  questions: { question: Question; correctChoice: Question["choices"][number] }[];
+  questions: { question: Question; correctChoice: Question["choices"][number]; explanations?: Record<string, string> }[];
   answers: GradedAnswer[];
   expiresAt: number;
 };
@@ -55,11 +55,12 @@ export class QuizAttempts {
 }
 
 export function buildAttempt(input: CreateQuizInput, now: number): Attempt {
-  const questions = input.questions.map(({ prompt, choices, correctChoiceIndex }, index) => {
+  const questions = input.questions.map(({ prompt, choices, correctChoiceIndex, explanations }, index) => {
     const options = choices.map((label, optionIndex) => ({ id: `choice-${optionIndex + 1}`, label }));
     return {
       question: { id: `question-${index + 1}`, prompt, choices: options },
       correctChoice: options[correctChoiceIndex],
+      ...(explanations && { explanations: Object.fromEntries(options.map((option, i) => [option.id, explanations[i]])) }),
     };
   });
   return { questions, feedbackMode: input.feedbackMode ?? "end", answers: [], expiresAt: now + attemptLifetimeMs };
@@ -88,7 +89,12 @@ export function gradeAnswer(attempt: Attempt, questionId: string, choiceId: stri
   }
 
   const correct = choiceId === current.correctChoice.id;
+  const explanations = current.explanations ? {
+    correctExplanation: current.explanations[current.correctChoice.id],
+    ...(!correct && { selectedExplanation: current.explanations[choiceId] }),
+  } : {};
   const review = {
+    ...explanations,
     prompt: current.question.prompt,
     selectedChoice: selectedChoice.label,
     correctChoice: current.correctChoice.label,
@@ -108,6 +114,8 @@ export function gradeAnswer(attempt: Attempt, questionId: string, choiceId: stri
   if (attempt.feedbackMode === "immediate") {
     const message = correct ? "Correct!" : `Incorrect. The correct answer is ${review.correctChoice}.`;
     result.feedback = {
+      ...explanations,
+      correctChoiceId: current.correctChoice.id,
       correct,
       message,
       tally: { correct: correctCount, wrong: index + 1 - correctCount },

@@ -223,6 +223,12 @@ legend {
   margin: 0;
 }
 
+.choice-explanation {
+  display: block;
+  margin-top: 0.25rem;
+  font-size: 0.875rem;
+}
+
 .choice-text {
   flex: 1;
   min-inline-size: 0;
