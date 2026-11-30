@@ -34,7 +34,7 @@ In a new conversation, select Quizmaster and ask **“Create a quiz with 5 quest
 
 Select the fullscreen icon to enlarge the quiz when your MCP Apps host offers it. In fullscreen, the icon switches to **Exit fullscreen** when the host supports returning to the inline view.
 
-ChatGPT creates the questions and answer key. Ask for **“a quiz with answer explanations”** to have ChatGPT author a reason for each choice. The widget explains the correct answer and, when applicable, the selected wrong answer when feedback is due.
+ChatGPT creates the questions and answer key. Quizmaster asks ChatGPT to write a reason for each choice by default. Ask for **“a quiz without explanations”** to skip them. The widget explains the correct answer and, when applicable, the selected wrong answer when feedback is due.
 
 Reloading the original quiz widget resumes at the first unanswered question. A completed attempt reopens at the final score, including the answer review in deferred-feedback mode.
 

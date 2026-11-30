@@ -32,7 +32,7 @@ const authoredQuestionSchema = z.strictObject({
   choices: z.array(z.string().trim().min(1).max(200)).min(2).max(6)
     .describe("Distinct answer options in the order they should appear."),
   explanations: z.array(z.string().trim().min(1).max(1000)).max(6).optional()
-    .describe("When answer explanations are requested, explain why each choice is correct or incorrect, in choice order."),
+    .describe("Include by default. Supply one concise reason for each choice in the same order, explaining why it is correct or incorrect. Omit when the user asks to skip explanations."),
   correctChoiceIndex: z.number().int().min(0).max(5)
     .describe("Zero-based index of the single correct choice."),
 }).superRefine(({ choices, correctChoiceIndex, explanations }, context) => {
