@@ -55,10 +55,10 @@ export class QuizAttempts {
 }
 
 export function buildAttempt(input: CreateQuizInput, now: number): Attempt {
-  const questions = input.questions.map(({ prompt, choices, correctChoiceIndex, explanations }, index) => {
+  const questions = input.questions.map(({ prompt, category, choices, correctChoiceIndex, explanations }, index) => {
     const options = choices.map((label, optionIndex) => ({ id: `choice-${optionIndex + 1}`, label }));
     return {
-      question: { id: `question-${index + 1}`, prompt, choices: options },
+      question: { id: `question-${index + 1}`, prompt, ...(category && { category }), choices: options },
       correctChoice: options[correctChoiceIndex],
       ...(explanations && { explanations: Object.fromEntries(options.map((option, i) => [option.id, explanations[i]])) }),
     };
@@ -127,6 +127,7 @@ export function reviewChoice(current: Attempt["questions"][number], choiceId: st
   } : {};
   return {
     ...explanations,
+    ...(current.question.category && { category: current.question.category }),
     prompt: current.question.prompt,
     selectedChoice: selectedChoice.label,
     correctChoice: current.correctChoice.label,

@@ -56,6 +56,7 @@ test("discusses completed quizzes using only their read references", { skip: !pr
   const { quizzes } = await read(references);
   assert.equal(quizzes.length, 2);
   for (const quiz of quizzes) {
+    assert.equal(quiz.categoryScores, undefined);
     assert.deepEqual(quiz.score, { correct: 2, total: 3 });
     assert.deepEqual(quiz.answers[2], { prompt: "Third", selectedChoice: "B", correctChoice: "A", correct: false });
   }
@@ -71,7 +72,8 @@ for (const mode of ["immediate", "end"]) {
     t.after(() => client.close());
     const call = (name, args) => client.callTool({ name, arguments: args });
     const created = await call("create_quiz", { topic: "Navigation", feedbackMode: mode, questionCount: 3,
-      questions: ["First", "Second", "Last"].map(prompt => ({
+      questions: ["First", "Second", "Last"].map((prompt, index) => ({
+        ...(index !== 1 && { category: "Design" }),
         prompt, choices: ["A", "B"], correctChoiceIndex: 0, explanations: ["A is right.", "B is wrong."],
       })) });
     const { attemptId } = created._meta;
@@ -85,9 +87,11 @@ for (const mode of ["immediate", "end"]) {
       return result.structuredContent;
     };
     assert.equal((await view(go(2))).answered, 0);
+    assert.equal((await view(page())).question.category, undefined);
     assert.equal((await view(page())).page, 2);
     const [first, retry] = await Promise.all([1, 2].map(() => view(answer(2, "choice-2"))));
     assert.deepEqual(first, retry);
+    assert.equal(first.categoryScores, undefined);
     assert.equal(first.answered, 1);
     assert.equal(first.correctChoiceId, mode === "immediate" ? "choice-1" : undefined);
     assert.equal(first.selectedExplanation, mode === "immediate" ? "B is wrong." : undefined);
@@ -98,9 +102,14 @@ for (const mode of ["immediate", "end"]) {
     assert.ok((await go(4)).isError);
     const finish = await view(page({ kind: "finish" }));
     assert.equal(finish.page, 4);
+    assert.deepEqual(finish.categoryScores, [
+      { category: "Design", correct: 1, total: 2 },
+      { category: "Uncategorized", correct: 0, total: 1 },
+    ]);
     assert.deepEqual(finish.tally, { correct: 1, wrong: 1 });
     assert.deepEqual(await view(page()), finish);
     const skipped = await view(go(3));
+    assert.equal(skipped.question.category, "Design");
     assert.equal(skipped.completed, true);
     assert.equal(skipped.choiceId, undefined);
     assert.equal(skipped.correctExplanation, "A is right.");
@@ -114,6 +123,8 @@ for (const mode of ["immediate", "end"]) {
     const [result] = (await view(call("get_quiz_results", { resultIds: [resultId] }))).quizzes;
     assert.deepEqual(result.score, { correct: 1, total: 3 });
     assert.deepEqual(result.answers.map(answer => answer.selectedChoice), ["A", "B", null]);
+    assert.deepEqual(result.categoryScores, finish.categoryScores);
+    assert.deepEqual(result.answers.map(answer => answer.category), ["Design", undefined, "Design"]);
     assert.ok(result.answers[2].skipped);
   });
 }

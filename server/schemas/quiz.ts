@@ -2,8 +2,11 @@ import { z } from "zod";
 
 const choiceSchema = z.object({ id: z.string(), label: z.string() });
 
+const categorySchema = z.string().trim().min(1).max(120).optional();
+
 export const questionSchema = z.object({
   id: z.string(),
+  category: categorySchema,
   prompt: z.string(),
   choices: z.array(choiceSchema).min(2),
 });
@@ -28,6 +31,7 @@ function normalizedText(text: string) {
 }
 
 const authoredQuestionSchema = z.strictObject({
+  category: categorySchema.describe("Domain or category this question covers. Use the same name for every question in a domain."),
   prompt: z.string().trim().min(1).max(500),
   choices: z.array(z.string().trim().min(1).max(200)).min(2).max(6)
     .describe("Distinct answer options in the order they should appear."),
@@ -85,6 +89,7 @@ const explanationFields = {
 
 const quizReviewAnswerSchema = z.object({
   ...explanationFields,
+  category: categorySchema,
   prompt: z.string(),
   selectedChoice: z.string(),
   correctChoice: z.string(),
@@ -129,6 +134,7 @@ export const pageActionSchema = z.discriminatedUnion("kind", [
 export type PageAction = z.infer<typeof pageActionSchema>;
 
 export const quizPageSchema = z.object({
+  categoryScores: z.array(z.object({ category: z.string(), correct: z.int().nonnegative(), total: z.int().positive() })).optional(),
   page: z.int().positive(),
   answered: z.int().nonnegative(),
   completed: z.boolean(),

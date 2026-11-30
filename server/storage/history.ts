@@ -16,6 +16,20 @@ interface StoredAttempt extends Attempt {
   purgeAt: Date;
 }
 
+function categoryScores({ questions, answers }: Attempt): QuizPage["categoryScores"] {
+  if (!questions.some(({ question }) => question.category)) return undefined;
+  const correctIds = new Set(answers.filter(answer => answer.review.correct).map(answer => answer.questionId));
+  const scores = new Map<string, { category: string; correct: number; total: number }>();
+  for (const { question } of questions) {
+    const category = question.category ?? "Uncategorized";
+    const score = scores.get(category) ?? { category, correct: 0, total: 0 };
+    score.total++;
+    if (correctIds.has(question.id)) score.correct++;
+    scores.set(category, score);
+  }
+  return [...scores.values()];
+}
+
 function renderPage(record: StoredAttempt, page: number): QuizPage {
   const item = record.questions[page - 1];
   const answer = record.answers.find(answer => answer.questionId === item?.question.id);
@@ -23,6 +37,7 @@ function renderPage(record: StoredAttempt, page: number): QuizPage {
   const correct = record.answers.filter(answer => answer.review.correct).length;
   return {
     page, completed: !!record.completedAt, answered: record.answers.length,
+    categoryScores: page > record.questions.length && record.completedAt ? categoryScores(record) : undefined,
     question: item?.question, choiceId: answer?.choiceId,
     ...(reveal && { tally: { correct, wrong: record.answers.length - correct } }),
     ...(item && reveal && (record.completedAt || answer) && {
@@ -182,10 +197,12 @@ export class History {
     const quizzes = records.map(record => {
       const answers = record.questions.map(item =>
         record.answers.find(answer => answer.questionId === item.question.id)?.review ?? {
+          ...(item.question.category && { category: item.question.category }),
           prompt: item.question.prompt, selectedChoice: null, correctChoice: item.correctChoice.label,
           skipped: true, correct: false, correctExplanation: item.explanations?.[item.correctChoice.id],
         });
       return { resultId: record.resultId, topic: record.topic, completedAt: record.completedAt!.toISOString(),
+        categoryScores: categoryScores(record),
         score: { correct: answers.filter(answer => answer.correct).length, total: answers.length }, answers };
     });
     return { quizzes };
