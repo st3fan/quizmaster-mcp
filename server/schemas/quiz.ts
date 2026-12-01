@@ -62,14 +62,40 @@ const authoredQuestionSchema = z.strictObject({
   }
 });
 
+const percent = z.number().min(0).max(100).multipleOf(0.01);
+const gradingRule = z.strictObject({
+  origin: z.enum(["published", "practice"]),
+  source: z.string().trim().min(1).max(500).optional(),
+  weights: z.array(z.strictObject({ domain: z.string().trim().min(1).max(120), percent: percent.positive() })).min(1).max(maxQuestions).optional(),
+  passingMark: z.strictObject({ percent, comparison: z.enum(["atLeast", "above"]) }).optional(),
+}).superRefine((rule, ctx) => {
+  if (rule.origin === "published" && !rule.source) ctx.addIssue({ code: "custom", message: "Identify the published grading source." });
+  if (!rule.weights && !rule.passingMark) ctx.addIssue({ code: "custom", message: "Supply grade weights or a percentage passing mark." });
+});
+
+const scoringFields = {
+  scoring: gradingRule.optional().describe("Applicable published grading rule or explicitly requested practice rule. Domain weights must be shares of the grade."),
+  scoringNote: z.string().trim().min(1).max(500).optional().describe("Explain why only a raw practice percentage applies, such as a domain subset or unavailable scaled-score conversion."),
+};
+
 export const createQuizSchema = z.strictObject({
+  ...scoringFields,
   topic: z.string().trim().min(1).max(120).describe("The quiz topic requested by the user."),
   questionCount: questionCountSchema.describe(`The number of questions requested by the user, from 1 to ${maxQuestions}.`),
   feedbackMode: feedbackModeSchema.optional()
     .describe("Defaults to immediate feedback after each submission. Use end for exam simulations or when the learner asks for feedback at the end. Honor explicit feedback preferences."),
   questions: z.array(authoredQuestionSchema).min(1).max(maxQuestions)
     .describe("The authored questions. Supply exactly questionCount distinct questions on the requested topic."),
-}).superRefine(({ questions, questionCount }, context) => {
+}).superRefine(({ questions, questionCount, scoring, scoringNote }, context) => {
+  if (scoring && scoringNote) context.addIssue({ code: "custom", message: "Supply an applicable scoring rule or a raw-score explanation." });
+  if (scoring?.weights) {
+    const weights = scoring.weights;
+    const domains = new Set(questions.map(question => question.category));
+    if (domains.size !== weights.length || new Set(weights.map(w => normalizedText(w.domain))).size !== weights.length ||
+        weights.some(w => !domains.has(w.domain)) || weights.reduce((sum, w) => sum + Math.round(w.percent * 100), 0) !== 10000) {
+      context.addIssue({ code: "custom", path: ["scoring", "weights"], message: "Cover every quiz domain exactly once with distinct grade weights totaling 100%." });
+    }
+  }
   if (questions.length !== questionCount) {
     context.addIssue({ code: "custom", path: ["questions"], message: "Supply exactly questionCount questions." });
   }
@@ -84,6 +110,7 @@ const quizQuestionSchema = z.object({
 });
 
 const introSchema = z.object({
+  ...scoringFields,
   domains: z.array(z.object({ name: z.string(), count: questionCountSchema })),
   multipleAnswerCount: z.int().nonnegative(),
   explainedCount: z.int().nonnegative(),
@@ -159,14 +186,26 @@ export type QuizAnswerResult = z.infer<typeof quizAnswerResultSchema>;
 export type QuizReviewAnswer = z.infer<typeof quizReviewAnswerSchema>;
 
 export const pageActionSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("start"), feedbackMode: feedbackModeSchema }),
+  z.object({ kind: z.literal("start"), feedbackMode: feedbackModeSchema, useScoring: z.boolean().optional() }),
   z.object({ kind: z.literal("go"), page: z.int().positive() }),
   z.object({ kind: z.literal("submit"), page: questionCountSchema, ...selectionFields }),
   z.object({ kind: z.literal("finish") }),
 ]);
 export type PageAction = z.infer<typeof pageActionSchema>;
 
+const scoreDetailsSchema = z.object({
+  ...scoringFields,
+  rawPercent: z.number(),
+  weightedPercent: z.number().optional(),
+  passed: z.boolean().optional(),
+  domains: z.array(z.object({
+    category: z.string(), correct: z.int(), total: z.int(), percent: z.number(),
+    weight: z.number().optional(), contribution: z.number().optional(),
+  })),
+});
+
 export const quizPageSchema = z.object({
+  scoreDetails: scoreDetailsSchema.optional(),
   intro: introSchema.optional(),
   feedbackMode: feedbackModeSchema,
   categoryScores: z.array(z.object({ category: z.string(), correct: z.int().nonnegative(), total: z.int().positive() })).optional(),

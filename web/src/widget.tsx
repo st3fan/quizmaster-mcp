@@ -162,11 +162,20 @@ function ResumeQuiz(props: TopicQuizProps) {
   return <TopicQuiz {...props} saved={saved} />;
 }
 
+function formatScore(value: number, threshold?: number) {
+  for (let digits = 1; digits < 15; digits++) {
+    const rounded = Number(value.toFixed(digits));
+    if (threshold === undefined || Math.sign(rounded - threshold) === Math.sign(value - threshold)) return String(rounded);
+  }
+  return String(value);
+}
+
 function TopicQuiz({ app, quiz, attemptId, saved, viewButton }: TopicQuizProps & { saved: QuizPage }) {
   const [state, setState] = useState(saved);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [initialFeedback, setInitialFeedback] = useState(saved.feedbackMode);
+  const [useScoring, setUseScoring] = useState(!!saved.intro?.scoring);
   const feedbackAtEnd = state.feedbackMode === "end";
   async function act(action: PageAction) {
     setBusy(true);
@@ -187,7 +196,7 @@ function TopicQuiz({ app, quiz, attemptId, saved, viewButton }: TopicQuizProps &
 
   const { page, question, tally } = state;
   if (state.intro) {
-    const { domains, multipleAnswerCount, explainedCount } = state.intro;
+    const { domains, multipleAnswerCount, explainedCount, scoring, scoringNote } = state.intro;
     const singleCount = quiz.questionCount - multipleAnswerCount;
     const format = [singleCount && `${singleCount} single-answer`, multipleAnswerCount && `${multipleAnswerCount} multiple-answer`]
       .filter(Boolean).join(" · ");
@@ -202,10 +211,21 @@ function TopicQuiz({ app, quiz, attemptId, saved, viewButton }: TopicQuizProps &
           <div><dt>Question types</dt><dd>{format}</dd></div>
           <div><dt>Answer explanations</dt><dd>{explanations}</dd></div>
         </dl>
+        {scoring && <label className="intro-setting">
+          {scoring.origin === "practice" ? "Use custom scoring" : "Use exam scoring"}
+          <input type="checkbox" role="switch" checked={useScoring} disabled={busy}
+            onChange={event => setUseScoring(event.target.checked)} />
+        </label>}
+        {scoring && !useScoring && <p>One point per correct answer.</p>}
+        {scoring && useScoring && <>
+          {scoring.source && <p>Grading source: {scoring.source}</p>}
+          {scoring.passingMark && <p>{scoring.origin === "practice" ? "Practice target" : "Passing mark"}: {scoring.passingMark.comparison === "above" && "above "}{scoring.passingMark.percent}%</p>}
+        </>}
+        {scoringNote && <p>{scoringNote}</p>}
         {domains.length > 0 && <section aria-label="Domains">
-          <h3 className="intro-domains-title">Domains</h3>
+          <h3 className="intro-domains-title">{useScoring && scoring?.weights ? "Domains · Weight in final score" : "Domains"}</h3>
           <dl className="category-scores">{domains.map(({ name, count }) => (
-            <div key={name}><dt>{name}</dt><dd>{count} {count === 1 ? "question" : "questions"}</dd></div>
+            <div key={name}><dt>{name}{useScoring && scoring?.weights && ` (${scoring.weights.find(w => w.domain === name)?.percent}%)`}</dt><dd>{count} {count === 1 ? "question" : "questions"}</dd></div>
           ))}</dl>
         </section>}
         <label className="intro-setting">
@@ -213,7 +233,7 @@ function TopicQuiz({ app, quiz, attemptId, saved, viewButton }: TopicQuizProps &
           <input type="checkbox" role="switch" checked={initialFeedback === "immediate"} disabled={busy}
             onChange={event => setInitialFeedback(event.target.checked ? "immediate" : "end")} />
         </label>
-        <button type="button" disabled={busy} onClick={() => void act({ kind: "start", feedbackMode: initialFeedback })}>
+        <button type="button" disabled={busy} onClick={() => void act({ kind: "start", feedbackMode: initialFeedback, useScoring })}>
           {busy ? "Starting…" : "Start quiz"}
         </button>
         {error && <p role="alert">{error}</p>}
@@ -232,17 +252,28 @@ function TopicQuiz({ app, quiz, attemptId, saved, viewButton }: TopicQuizProps &
     </nav>
   );
   if (!question) {
+    const details = state.scoreDetails;
+    const mark = details?.scoring?.passingMark;
+    const percent = details?.weightedPercent ?? details?.rawPercent;
+    const practice = details?.scoring?.origin === "practice";
     return (
       <>
         <header className="quiz-heading score-heading"><h2>{quiz.topic}</h2>{viewButton}</header>
         <section className="quiz-score" aria-live="polite">
           <h2>Final score</h2>
-          <p>{tally?.correct} out of {quiz.questionCount}</p>
+          <p>{tally?.correct} out of {quiz.questionCount} ({formatScore(details?.rawPercent ?? 100 * (tally?.correct ?? 0) / quiz.questionCount, details?.weightedPercent === undefined ? mark?.percent : undefined)}%)</p>
+          {details?.weightedPercent !== undefined && <p>{practice ? "Custom domain-weighted score" : "Domain-weighted score"}: {formatScore(details.weightedPercent, mark?.percent)}%</p>}
+          {mark && percent !== undefined && <>
+            {details?.passed && <p><strong>{practice ? "Practice target met" : "You passed"} with {formatScore(percent, mark.percent)}%!</strong></p>}
+            <p>{practice ? "Practice target" : "Passing mark"}: {mark.comparison === "above" && "above "}{mark.percent}%</p>
+          </>}
+          {details?.scoring?.source && <p>Grading source: {details.scoring.source}</p>}
+          {details?.scoringNote && <p>{details.scoringNote}</p>}
           {state.answered < quiz.questionCount && <p>{quiz.questionCount - state.answered} skipped</p>}
-          {state.categoryScores && (
+          {details && details.domains.length > 0 && (
             <dl className="category-scores" aria-label="Scores by domain">
-              {state.categoryScores.map(({ category, correct, total }) => (
-                <div key={category}><dt>{category}</dt><dd>{correct} of {total}</dd></div>
+              {details.domains.map(({ category, correct, total, percent, weight, contribution }) => (
+                <div key={category}><dt>{category}</dt><dd>{correct} of {total} ({formatScore(percent)}%){weight !== undefined && contribution !== undefined && <><br/>{weight}% weight · {formatScore(contribution)} percentage points</>}</dd></div>
               ))}
             </dl>
           )}

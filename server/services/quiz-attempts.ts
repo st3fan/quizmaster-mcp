@@ -23,7 +23,8 @@ type Choice = Question["choices"][number];
 type AnswerKey = { correctChoice: Choice; correctChoices?: never } | { correctChoices: Choice[]; correctChoice?: never };
 type Selection = Pick<QuizAnswerInput, "choiceId" | "choiceIds">;
 
-export type Attempt = {
+export type Attempt = Pick<CreateQuizInput, "scoring" | "scoringNote"> & {
+  useScoring?: boolean;
   feedbackMode: QuizStart["feedbackMode"];
   questions: (AnswerKey & { question: Question; explanations?: Record<string, string> })[];
   answers: GradedAnswer[];
@@ -75,7 +76,8 @@ export function buildAttempt(input: CreateQuizInput, now: number): Attempt {
       ...(explanations && { explanations: Object.fromEntries(options.map((option, i) => [option.id, explanations[i]])) }),
     };
   });
-  return { questions, feedbackMode: input.feedbackMode ?? "immediate", answers: [], expiresAt: now + inactivityWindowMs };
+  return { ...(input.scoring && { scoring: input.scoring }), ...(input.scoringNote && { scoringNote: input.scoringNote }),
+    questions, feedbackMode: input.feedbackMode ?? "immediate", answers: [], expiresAt: now + inactivityWindowMs };
 }
 
 export function initialQuestion(input: CreateQuizInput, attempt: Attempt): QuizStart {
