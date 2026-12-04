@@ -49,8 +49,15 @@ const devHtml = devOrigin && `<!doctype html>
   </body>
 </html>`;
 
+const icon = readFileSync(new URL("../../server/assets/quizmaster.png", import.meta.url));
+const serverInfo = {
+  name: "quizmaster-mcp",
+  version: "0.1.0",
+  icons: [{ src: `data:image/png;base64,${icon.toString("base64")}`, mimeType: "image/png", sizes: ["64x64"] }],
+};
+
 function createQuizServer() {
-  const server = new McpServer({ name: "quizmaster-mcp", version: "0.1.0" }, {
+  const server = new McpServer(serverInfo, {
     instructions: [
       quizReviewInstructions,
       "When authoring a practice exam, identify the target exam and version from the request, conversation, or course syllabus. If a course clearly maps to one exam, use it. If several plausible targets would change the quiz materially, ask one focused question before creating it.",
