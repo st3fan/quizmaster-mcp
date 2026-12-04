@@ -1,16 +1,8 @@
 services:
-  tailscale:
-    image: tailscale/tailscale:stable
-    network_mode: service:quizmaster
+  cloudflared:
+    image: cloudflare/cloudflared:2026.12.0
+    command: ["tunnel", "--no-autoupdate", "run"]
     environment:
-      TS_AUTHKEY: ${TS_AUTHKEY:?set TS_AUTHKEY in .env}
-      TS_HOSTNAME: ${TS_HOSTNAME:?set TS_HOSTNAME in .env}
-      TS_USERSPACE: "true"
-      TS_AUTH_ONCE: "true"
-      TS_STATE_DIR: /var/lib/tailscale
-      TS_SERVE_CONFIG: /serve/funnel.json
-    volumes:
-      - tailscale-state:/var/lib/tailscale
-      - ./dev/tailscale:/serve:ro
-volumes:
-  tailscale-state:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?set TUNNEL_TOKEN in .env}
+    depends_on:
+      - quizmaster
