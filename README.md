@@ -24,6 +24,33 @@ Set `QUIZ_DEV_ORIGIN=https://your-funnel-host.ts.net` in a local `.env` file alo
 
 Refresh the ChatGPT connection when switching modes. Dev mode advertises a stable HTML shell at `ui://widget/quiz-dev.html`; each newly mounted widget loads JavaScript and CSS from the development origin with `Cache-Control: no-store`. Rebuild and open a fresh widget to test bundle-only edits. Refresh the connection again after changes to tool metadata, the shell, origin, or CSP. Unset the variable for the self-contained release widget.
 
+## Run with Tailscale Funnel
+
+The optional Compose sidecar joins your tailnet as `quizmaster-mcp` and gives ChatGPT a public HTTPS endpoint.
+For console navigation, enrollment key settings, and a field-by-field guide to `.env`, follow the [Tailscale Funnel runbook](runbook/tailscale.md).
+
+Enable MagicDNS and HTTPS for your tailnet and permit Funnel for the sidecar node. For a new checkout, copy `.env.example` to `.env`. Set `TS_AUTHKEY` to an enrollment key for a persistent node. Only the sidecar receives the key. A named volume keeps its identity across container recreation. [Tailscale Funnel requirements](https://tailscale.com/docs/features/tailscale-funnel)
+
+Set `TS_HOSTNAME=quizmaster-mcp` in `.env` for the sidecar’s short machine name. Set `MCP_PUBLIC_HOST` to the exact Funnel hostname for Quizmaster. The example derives the development widget origin from this hostname. An empty or unset `MCP_BEARER_TOKEN` allows anyone with the URL to call the tools. Set a token to require `Authorization: Bearer <token>` on every `/mcp` request. The widget's JavaScript and CSS remain publicly readable.
+
+Start the stack in the foreground:
+
+```sh
+./scripts/dev.sh
+```
+
+In another terminal, check the public URL:
+
+```sh
+docker compose -f compose.yaml -f docker-compose.dev.yaml exec tailscale tailscale funnel status
+```
+
+Append `/mcp` to the reported HTTPS origin for the ChatGPT connection. If the hostname differs from `MCP_PUBLIC_HOST`, update `.env` and restart with `./scripts/dev.sh`. To stop public access and keep the local preview running:
+
+```sh
+docker compose -f compose.yaml -f docker-compose.dev.yaml stop tailscale
+```
+
 ## Verify the tools
 
 Run `npx @modelcontextprotocol/inspector`, select **Streamable HTTP**, and connect through the Inspector proxy to `http://127.0.0.1:8787/mcp`.
@@ -36,7 +63,7 @@ The one-question demo is still available through `show_quiz` and `submit_answer`
 
 ## Verify the widget in ChatGPT
 
-Use a development connection supported by your ChatGPT workspace. OpenAI documents Secure MCP Tunnel and a reachable HTTPS `/mcp` endpoint. Start `./scripts/funnel.sh` alongside the server if you use Tailscale Funnel. Create or refresh the custom MCP server connection in ChatGPT so it discovers `create_quiz`. [Connect and test your plugin](https://developers.openai.com/plugins/deploy/connect-chatgpt)
+Use a development connection supported by your ChatGPT workspace. OpenAI documents Secure MCP Tunnel and a reachable HTTPS `/mcp` endpoint. Use the Compose Funnel above, or run `./scripts/funnel.sh` for a Funnel on the host node. Create or refresh the custom MCP server connection in ChatGPT so it discovers `create_quiz`. [Connect and test your plugin](https://developers.openai.com/plugins/deploy/connect-chatgpt)
 
 In a new conversation, select Quizmaster and ask **“Create a quiz with 5 questions about AWS S3.”** The introduction shows the question count, domains, answer formats and explanation coverage. Choose whether to receive immediate feedback and select **Start quiz**. The widget then shows the questions in order with a progress bar and question index. Finish the quiz to see the final score and review your answers. By default, each submission shows feedback and updates your running score. Add **“with feedback at the end”** to defer grading feedback until you finish.
 

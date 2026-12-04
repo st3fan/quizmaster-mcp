@@ -4,10 +4,12 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 
 const endpoint = new URL("http://127.0.0.1:8787/mcp");
+const token = process.env.MCP_BEARER_TOKEN;
+const requestInit = token ? { headers: { Authorization: `Bearer ${token}` } } : undefined;
 for (let attempt = 1; ; attempt++) {
   const client = new Client({ name: "quizmaster-preview", version: "1" });
   try {
-    await client.connect(new StreamableHTTPClientTransport(endpoint));
+    await client.connect(new StreamableHTTPClientTransport(endpoint, { requestInit }));
     const { tools } = await client.listTools();
     const uri = tools.find(tool => tool.name === "create_quiz")?._meta?.ui?.resourceUri;
     assert.ok(uri, "create_quiz must advertise its widget");
