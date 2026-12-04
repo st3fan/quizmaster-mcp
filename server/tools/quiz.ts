@@ -32,6 +32,13 @@ const question: Question = {
 const correctChoiceId = "titan";
 const attempts = new QuizAttempts();
 
+export const quizReviewInstructions = [
+  'When the learner asks “How did I do?”, “Which questions did I miss?”, or another question about a completed quiz, call get_quiz_results before answering.',
+  "Pass the relevant attempt’s resultId in the resultIds array. Use the completion context for a retake. The create_quiz response has the original attempt’s resultId.",
+  "The saved results are available even when the widget reports no screen state. Ask for a result reference only if you cannot identify the requested attempt.",
+  "Use the returned score and question reviews to explain what the learner got right, missed, or skipped, including their selections and the correct answers as relevant.",
+].join(" ");
+
 export function registerQuizTools(server: McpServer, widgetUri: string, history?: History) {
   const annotations = { readOnlyHint: true, openWorldHint: false };
 
@@ -101,7 +108,10 @@ export function registerQuizTools(server: McpServer, widgetUri: string, history?
 
     server.registerTool("get_quiz_results", {
       title: "Read completed quiz results",
-      description: "Use for follow-up discussions about quiz performance. Supply result references from relevant create_quiz responses, up to 10 per call. Score details include raw percentage, applicable grade weights, domain contributions, grading source and passing verdict. Only completed, retained quizzes are returned. An optional topic matches a literal substring ignoring case.",
+      description: [
+        quizReviewInstructions,
+        "Supply up to 10 result references per call. Only completed, retained attempts are returned. Score details include raw percentage, applicable grade weights, domain contributions, grading source and passing verdict. An optional topic matches a literal substring ignoring case.",
+      ].join(" "),
       annotations,
       inputSchema: z.strictObject({
         resultIds: z.array(z.uuid()).min(1).max(10),
