@@ -87,6 +87,14 @@ const expectedToken = process.env.MCP_BEARER_TOKEN && tokenDigest(process.env.MC
 
 const httpServer = createServer(async (request, response) => {
   const path = request.url?.split("?", 1)[0];
+  if (path === "/healthz") {
+    if (request.method !== "GET" && request.method !== "HEAD") {
+      response.writeHead(405, { Allow: "GET, HEAD" }).end();
+      return;
+    }
+    response.writeHead(200, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" }).end("ok\n");
+    return;
+  }
   if (devOrigin && (path === "/dev/widget.js" || path === "/dev/widget.css")) {
     if (request.method !== "GET" && request.method !== "HEAD") {
       response.writeHead(405, { Allow: "GET, HEAD" }).end();

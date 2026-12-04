@@ -26,7 +26,14 @@ Use the exact hostname from step 1 for `MCP_PUBLIC_HOST`. Only the connector rec
 
 ## 3. Start and verify
 
-Run `./scripts/dev.sh` from the repository root and leave it running. Look for a registered tunnel connection in the logs and a healthy connector in the dashboard. From a second terminal run:
+Run `./scripts/dev.sh` from the repository root and leave it running. Look for a registered tunnel connection in the logs and a healthy connector in the dashboard. To check that the HTTP server is reachable, run these commands in a second terminal, substituting your published hostname. Both should return `ok` with HTTP 200. The health check requires no MCP bearer token.
+
+```sh
+curl --fail --show-error http://127.0.0.1:8787/healthz
+curl --fail --show-error https://quizmaster.example.com/healthz
+```
+
+Then verify MCP and the widget:
 
 ```sh
 docker compose exec -T quizmaster node --input-type=module - --public < scripts/check-preview.mjs
