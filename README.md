@@ -26,21 +26,28 @@ Refresh the ChatGPT connection when switching modes. Dev mode advertises a stabl
 
 ## Run with Tailscale Funnel
 
-The optional Compose sidecar joins your tailnet as `quizmaster-mcp` and gives ChatGPT a public HTTPS endpoint. Anyone who can reach it can call the Quizmaster tools.
+The optional Compose sidecar joins your tailnet as `quizmaster-mcp` and gives ChatGPT a public HTTPS endpoint.
 
-Enable MagicDNS and HTTPS for your tailnet and permit Funnel for the sidecar node. Set `TS_AUTHKEY` in the gitignored local `.env` to an enrollment key for a persistent node. Only the sidecar receives the key. A named volume keeps its identity across container recreation. [Tailscale Funnel requirements](https://tailscale.com/docs/features/tailscale-funnel)
+Enable MagicDNS and HTTPS for your tailnet and permit Funnel for the sidecar node. For a new checkout, copy `.env.example` to `.env`. Set `TS_AUTHKEY` to an enrollment key for a persistent node. Only the sidecar receives the key. A named volume keeps its identity across container recreation. [Tailscale Funnel requirements](https://tailscale.com/docs/features/tailscale-funnel)
 
-Start the stack and check its public URL. Use the same Compose command with `up -d --build` after app or configuration changes so the sidecar follows the rebuilt app.
+Set `MCP_PUBLIC_HOST` to the exact Funnel hostname for Quizmaster. The example derives the development widget origin from this hostname. An empty or unset `MCP_BEARER_TOKEN` allows anyone with the URL to call the tools. Set a token to require `Authorization: Bearer <token>` on every `/mcp` request. The widget's JavaScript and CSS remain publicly readable.
+
+Start the stack in the foreground:
 
 ```sh
-docker compose -f compose.yaml -f compose.funnel.yaml up -d --build
-docker compose -f compose.yaml -f compose.funnel.yaml exec tailscale tailscale funnel status
+./scripts/dev.sh
 ```
 
-Append `/mcp` to the reported HTTPS origin for the ChatGPT connection. For development widgets, set `QUIZ_DEV_ORIGIN` to that origin in `.env` and rerun the startup command. To stop public access and keep the local preview running:
+In another terminal, check the public URL:
 
 ```sh
-docker compose -f compose.yaml -f compose.funnel.yaml stop tailscale
+docker compose -f compose.yaml -f docker-compose.dev.yaml exec tailscale tailscale funnel status
+```
+
+Append `/mcp` to the reported HTTPS origin for the ChatGPT connection. If the hostname differs from `MCP_PUBLIC_HOST`, update `.env` and restart with `./scripts/dev.sh`. To stop public access and keep the local preview running:
+
+```sh
+docker compose -f compose.yaml -f docker-compose.dev.yaml stop tailscale
 ```
 
 ## Verify the tools
