@@ -77,13 +77,13 @@ export function registerQuizTools(server: McpServer, widgetUri: string, history?
   if (history) {
     registerAppTool(server, "quiz_page", {
       title: "Navigate or answer a quiz",
-      description: "Read the quiz introduction, start with the chosen feedback mode, restore progress, navigate to a page, submit a choice, or finish the quiz.",
-      inputSchema: quizAttemptMetaSchema.extend({ action: pageActionSchema.optional() }),
+      description: "Read the quiz introduction, start with the chosen feedback mode, restore progress, navigate to a page, submit a choice, finish the quiz, or start a retake.",
+      inputSchema: quizAttemptMetaSchema.extend({ action: pageActionSchema.optional(), retakeNumber: z.int().nonnegative().optional() }),
       outputSchema: quizPageSchema,
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
       _meta: { ui: { visibility: ["app"] } },
-    }, async ({ attemptId, action }) => ({
-      structuredContent: await history.quizPage(attemptId, action), content: [],
+    }, async ({ attemptId, action, retakeNumber }) => ({
+      structuredContent: await history.quizPage(attemptId, action, retakeNumber), content: [],
     }));
 
     registerAppTool(server, "resume_quiz", {

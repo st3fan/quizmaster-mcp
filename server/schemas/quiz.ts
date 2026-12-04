@@ -191,6 +191,8 @@ export const pageActionSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("go"), page: z.int().positive() }),
   z.object({ kind: z.literal("submit"), page: questionCountSchema, ...selectionFields }),
   z.object({ kind: z.literal("finish") }),
+  z.object({ kind: z.literal("retake") }),
+  z.object({ kind: z.literal("restore") }),
 ]);
 export type PageAction = z.infer<typeof pageActionSchema>;
 
@@ -206,6 +208,7 @@ const scoreDetailsSchema = z.object({
 });
 
 export const quizPageSchema = z.object({
+  retake: z.object({ number: z.int().positive(), resultId: z.uuid() }).optional(),
   scoreDetails: scoreDetailsSchema.optional(),
   intro: introSchema.optional(),
   feedbackMode: feedbackModeSchema,

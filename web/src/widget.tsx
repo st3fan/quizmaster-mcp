@@ -142,7 +142,7 @@ function ResumeQuiz(props: TopicQuizProps) {
     let active = true;
     async function load() {
       try {
-        const result = await app.callServerTool({ name: "quiz_page", arguments: { attemptId } });
+        const result = await app.callServerTool({ name: "quiz_page", arguments: { attemptId, action: { kind: "restore" } } });
         if (!active) return;
         if (result.isError) {
           const detail = result.content.find(item => item.type === "text");
@@ -178,15 +178,16 @@ function TopicQuiz({ app, quiz, attemptId, saved, viewButton }: TopicQuizProps &
   const [useScoring, setUseScoring] = useState(!!saved.intro?.scoring);
   const feedbackAtEnd = state.feedbackMode === "end";
   const correct = state.completed ? state.tally?.correct : undefined;
+  const resultId = state.retake?.resultId ?? quiz.resultId;
   useEffect(() => {
     const formats = app.getHostCapabilities()?.updateModelContext;
-    if (correct === undefined || !quiz.resultId || !(formats?.text || formats?.structuredContent)) return;
+    if (correct === undefined || !resultId || !(formats?.text || formats?.structuredContent)) return;
 
     const completion = {
       status: "completed",
       topic: quiz.topic,
       score: { correct, total: quiz.questionCount },
-      resultId: quiz.resultId,
+      resultId,
       reviewTool: "get_quiz_results",
     };
     void app.updateModelContext({
@@ -195,13 +196,13 @@ function TopicQuiz({ app, quiz, attemptId, saved, viewButton }: TopicQuizProps &
     }).catch(() => {
       // The host may decline a context update after the score has been saved.
     });
-  }, [app, correct, quiz.topic, quiz.questionCount, quiz.resultId]);
+  }, [app, correct, quiz.topic, quiz.questionCount, resultId]);
 
   async function act(action: PageAction) {
     setBusy(true);
     setError("");
     try {
-      const response = await app.callServerTool({ name: "quiz_page", arguments: { attemptId, action } });
+      const response = await app.callServerTool({ name: "quiz_page", arguments: { attemptId, action, retakeNumber: state.retake?.number ?? 0 } });
       if (response.isError) throw new Error(response.content.find(item => item.type === "text")?.text);
       const next = quizPageSchema.parse(response.structuredContent);
       setState(next);
@@ -299,7 +300,10 @@ function TopicQuiz({ app, quiz, attemptId, saved, viewButton }: TopicQuizProps &
           )}
           {state.summary && <p className="quiz-summary">{state.summary}</p>}
         </section>
-        {navigation}
+        <div className="quiz-actions">
+          <button type="button" disabled={busy} onClick={() => void act({ kind: "retake" })}>Try Again</button>
+          {navigation}
+        </div>
         {error && <p role="alert">{error}</p>}
       </>
     );
