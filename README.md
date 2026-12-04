@@ -36,7 +36,7 @@ Run `npx @modelcontextprotocol/inspector`, select **Streamable HTTP**, and conne
 2. Call `create_quiz` with a `topic`, a `questionCount` between 1 and 75, and a matching `questions` array. Each question takes a `prompt`, a list of `choices`, and either a zero-based `correctChoiceIndex` or a `correctChoiceIndices` array for multiple correct choices. `feedbackMode` is optional and defaults to `immediate`. Set it to `end` when the learner asks for feedback at the end. The result contains the quiz overview and an `attemptId` in `_meta`.
 3. Call `quiz_page` with the widget’s `attemptId` to read its current page. Start it with `{"kind":"start","feedbackMode":"immediate"}` in the `action` field. Subsequent actions include `{"kind":"go","page":2}`, `{"kind":"submit","page":2,"choiceId":"choice-1"}`, or `{"kind":"finish"}` on the last question.
 
-The one-question demo is still available through `show_quiz` and `submit_answer`. Run `npm test` to check input validation, scoring, and independent quiz attempts.
+For a one-question demo, use `create_quiz` with `questionCount: 1` and one question. Run `npm test` to check input validation, scoring, and independent quiz attempts.
 
 ## Verify the widget in ChatGPT
 

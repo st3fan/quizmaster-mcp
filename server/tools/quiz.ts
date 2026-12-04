@@ -8,28 +8,16 @@ import {
   resumeQuizSchema,
   pageActionSchema,
   quizPageSchema,
-  questionSchema,
   quizAnswerResultSchema,
   quizStartSchema,
   submissionSchema,
   submitQuizAnswerSchema,
-  type Question,
 } from "../schemas/quiz.js";
 import { QuizAttempts } from "../services/quiz-attempts.js";
 
 import type { History } from "../storage/history.js";
 
-const question: Question = {
-  id: "saturn-moon",
-  prompt: "Which of these moons orbits Saturn?",
-  choices: [
-    { id: "europa", label: "Europa" },
-    { id: "titan", label: "Titan" },
-    { id: "phobos", label: "Phobos" },
-    { id: "triton", label: "Triton" },
-  ],
-};
-const correctChoiceId = "titan";
+const saturnChoiceIds = new Set(["europa", "titan", "phobos", "triton"]);
 const attempts = new QuizAttempts();
 
 export const quizReviewInstructions = [
@@ -42,21 +30,6 @@ export const quizReviewInstructions = [
 export function registerQuizTools(server: McpServer, widgetUri: string, history?: History) {
   const annotations = { readOnlyHint: true, openWorldHint: false };
 
-  registerAppTool(server, "show_quiz", {
-    title: "Show the Saturn demo question",
-    description: "Opens the fixed, single-question Saturn demo when the user asks for a demo. For a quiz on a requested topic or with a requested number of questions, use create_quiz.",
-    inputSchema: z.strictObject({}, { error: "The Saturn demo takes no arguments. Use create_quiz for a topic-based quiz." }),
-    outputSchema: questionSchema,
-    annotations,
-    _meta: { ui: { resourceUri: widgetUri } },
-  }, async () => ({
-    content: [{
-      type: "text",
-      text: `${question.prompt} Choices: ${question.choices.map(({ label }) => label).join(", ")}.`,
-    }],
-    structuredContent: question,
-  }));
-
   registerAppTool(server, "submit_answer", {
     title: "Check a quiz answer",
     description: "Grades the choice the user selected in the quiz widget.",
@@ -65,14 +38,14 @@ export function registerQuizTools(server: McpServer, widgetUri: string, history?
     annotations,
     _meta: { ui: { resourceUri: widgetUri, visibility: ["app"] } },
   }, async ({ questionId, choiceId }) => {
-    if (questionId !== question.id || !question.choices.some(({ id }) => id === choiceId)) {
+    if (questionId !== "saturn-moon" || !saturnChoiceIds.has(choiceId)) {
       return {
         isError: true,
         content: [{ type: "text", text: "Unknown question or answer choice." }],
       };
     }
 
-    const correct = choiceId === correctChoiceId;
+    const correct = choiceId === "titan";
     const message = correct ? "Correct! Titan orbits Saturn." : "That’s incorrect. Try another answer.";
 
     return {
