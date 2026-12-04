@@ -113,7 +113,13 @@ for (const mode of ["immediate", "end"]) {
     assert.equal(wrong.selectedExplanation, "B is wrong.");
     assert.equal((await view(go(1))).correctChoiceId, "choice-1");
     assert.deepEqual(await view(go(4)), finish);
-    const [result] = (await view(call("get_quiz_results", { resultIds: [resultId] }))).quizzes;
+    const review = await call("get_quiz_results", { resultIds: [resultId] });
+    assert.equal(review.content[0].type, "text");
+    const textReview = JSON.parse(review.content[0].text);
+    assert.deepEqual(textReview, review.structuredContent);
+    const [result] = textReview.quizzes;
+    assert.deepEqual(result.answers.map(answer => answer.prompt), ["First", "Second", "Last"]);
+    assert.equal(result.answers[1].correctChoice, "A");
     assert.deepEqual(result.score, { correct: 1, total: 3 });
     assert.deepEqual(result.answers.map(answer => answer.selectedChoice), ["A", "B", null]);
     assert.deepEqual(result.categoryScores, finish.categoryScores);
