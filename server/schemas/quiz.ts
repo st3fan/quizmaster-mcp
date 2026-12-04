@@ -117,6 +117,7 @@ const introSchema = z.object({
 });
 
 export const quizStartSchema = z.object({
+  resultId: z.uuid().optional(),
   topic: z.string(),
   questionCount: questionCountSchema,
   feedbackMode: feedbackModeSchema,
