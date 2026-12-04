@@ -177,6 +177,26 @@ function TopicQuiz({ app, quiz, attemptId, saved, viewButton }: TopicQuizProps &
   const [initialFeedback, setInitialFeedback] = useState(saved.feedbackMode);
   const [useScoring, setUseScoring] = useState(!!saved.intro?.scoring);
   const feedbackAtEnd = state.feedbackMode === "end";
+  const correct = state.completed ? state.tally?.correct : undefined;
+  useEffect(() => {
+    const formats = app.getHostCapabilities()?.updateModelContext;
+    if (correct === undefined || !quiz.resultId || !(formats?.text || formats?.structuredContent)) return;
+
+    const completion = {
+      status: "completed",
+      topic: quiz.topic,
+      score: { correct, total: quiz.questionCount },
+      resultId: quiz.resultId,
+      reviewTool: "get_quiz_results",
+    };
+    void app.updateModelContext({
+      ...(formats.structuredContent && { structuredContent: completion }),
+      ...(formats.text && { content: [{ type: "text" as const, text: JSON.stringify(completion) }] }),
+    }).catch(() => {
+      // The host may decline a context update after the score has been saved.
+    });
+  }, [app, correct, quiz.topic, quiz.questionCount, quiz.resultId]);
+
   async function act(action: PageAction) {
     setBusy(true);
     setError("");

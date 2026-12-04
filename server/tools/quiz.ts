@@ -125,7 +125,7 @@ export function registerQuizTools(server: McpServer, widgetUri: string, history?
       "Match the learner’s requested length, topics, domain counts, and feedback mode. Otherwise use the published length and domain weights for a full exam, within the question limit. Use consistent category names and match supported single- and multiple-answer formats. Use end feedback for exam simulations and immediate feedback for ordinary quizzes.",
     ].join(" "),
     inputSchema: createQuizSchema,
-    outputSchema: quizStartSchema.extend({ resultId: z.uuid().optional() }),
+    outputSchema: quizStartSchema,
     annotations: { ...attemptAnnotations, idempotentHint: false },
     _meta: { ui: { resourceUri: widgetUri } },
   }, async (input) => {
