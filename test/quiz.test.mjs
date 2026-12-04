@@ -162,17 +162,10 @@ test("limits attempts and frees capacity when attempts expire", (context) => {
   }), /no longer available/);
 });
 
-test("keeps the demo question and repeatable grading working", async (context) => {
+test("grades answers from existing Saturn widgets", async (context) => {
   const call = await connect(context);
-  const rejected = await call("show_quiz", quiz);
-  assert.equal(rejected.isError, true);
-  assert.match(rejected.content[0].text, /Use create_quiz/);
-  assert.equal(rejected.structuredContent, undefined);
-
-  const demo = await call("show_quiz");
-  assert.equal(demo.structuredContent.id, "saturn-moon");
   for (const [choiceId, correct] of [["europa", false], ["titan", true]]) {
-    const answer = await call("submit_answer", { questionId: demo.structuredContent.id, choiceId });
+    const answer = await call("submit_answer", { questionId: "saturn-moon", choiceId });
     assert.equal(answer.structuredContent.correct, correct);
   }
 });

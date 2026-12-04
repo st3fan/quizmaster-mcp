@@ -10,8 +10,11 @@ test("discusses completed quizzes using only their read references", { skip: !pr
   t.after(() => client.close());
   const call = (name, args) => client.callTool({ name, arguments: args });
   const read = async resultIds => (await call("get_quiz_results", { resultIds, topic: "cheese" })).structuredContent;
-  const names = (await client.listTools()).tools.map(tool => tool.name);
-  assert.ok(names.includes("get_quiz_results"));
+  const { tools } = await client.listTools();
+  const modelTools = tools.filter(tool => (tool._meta?.ui?.visibility ?? ["model", "app"]).includes("model"));
+  assert.deepEqual(modelTools.map(tool => tool.name).sort(), ["create_quiz", "get_quiz_results"]);
+  const names = tools.map(tool => tool.name);
+  assert.ok(!names.includes("show_quiz"));
   assert.ok(!names.includes("request_quiz_summary"));
   assert.ok(!names.includes("save_quiz_summary"));
   const references = [];
