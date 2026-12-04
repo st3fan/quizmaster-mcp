@@ -219,7 +219,7 @@ body:has(.quiz-widget[data-fullscreen]) #root {
   justify-content: flex-end;
 }
 
-.quiz-score + .quiz-navigation {
+.quiz-score + .quiz-actions {
   margin-top: 1rem;
 }
 

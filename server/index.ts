@@ -12,7 +12,7 @@ import { History } from "./storage/history.js";
 const database = new MongoClient(process.env.MONGODB_URI ?? "mongodb://127.0.0.1:27017/quizmaster");
 const history = await History.open(database, Number(process.env.HISTORY_RETENTION_DAYS ?? 30));
 
-const releaseUri = "ui://widget/quiz-v13.html";
+const releaseUri = "ui://widget/quiz-v14.html";
 const devUri = "ui://widget/quiz-dev.html";
 const devOrigin = process.env.QUIZ_DEV_ORIGIN && new URL(process.env.QUIZ_DEV_ORIGIN);
 if (devOrigin && (devOrigin.protocol !== "https:" || devOrigin.href !== devOrigin.origin + "/")) {
@@ -65,7 +65,7 @@ function createQuizServer() {
         _meta: { ui: { csp: { resourceDomains: [devOrigin.origin] } } } }],
     }));
   }
-  for (const uri of [releaseUri, "ui://widget/quiz-v12.html", "ui://widget/quiz-v11.html", "ui://widget/quiz-v10.html", "ui://widget/quiz-v9.html", "ui://widget/quiz-v8.html", "ui://widget/quiz-v7.html", "ui://widget/quiz-v6.html", "ui://widget/quiz-v5.html", "ui://widget/quiz-v4.html", "ui://widget/quiz-v3.html", "ui://widget/quiz-v2.html", "ui://widget/quiz.html"]) {
+  for (const uri of [releaseUri, "ui://widget/quiz-v13.html", "ui://widget/quiz-v12.html", "ui://widget/quiz-v11.html", "ui://widget/quiz-v10.html", "ui://widget/quiz-v9.html", "ui://widget/quiz-v8.html", "ui://widget/quiz-v7.html", "ui://widget/quiz-v6.html", "ui://widget/quiz-v5.html", "ui://widget/quiz-v4.html", "ui://widget/quiz-v3.html", "ui://widget/quiz-v2.html", "ui://widget/quiz.html"]) {
     registerAppResource(server, uri === releaseUri ? "quiz-widget" : uri, uri, {}, async () => ({
       contents: [{ uri, mimeType: RESOURCE_MIME_TYPE, text: releaseHtml }],
     }));

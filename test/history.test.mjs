@@ -241,3 +241,44 @@ test("multi-answer quizzes validate sets, grade once and restore selections", { 
     assert.equal(result.answers[3].skipped, true);
   }
 });
+
+test("Try Again resumes one fresh attempt per completed quiz and preserves both results", {
+  skip: !process.env.QUIZ_TEST_MCP_URL,
+}, async t => {
+  const client = new Client({ name: "retake-test", version: "1" });
+  await client.connect(new StreamableHTTPClientTransport(new URL(process.env.QUIZ_TEST_MCP_URL)));
+  t.after(() => client.close());
+  const call = async (name, args) => {
+    const result = await client.callTool({ name, arguments: args });
+    assert.ok(!result.isError, JSON.stringify(result.content));
+    return result;
+  };
+  const created = await call("create_quiz", { topic: "Retake", questionCount: 1,
+    questions: [{ prompt: "Pick two", choices: ["A", "B", "C"], correctChoiceIndices: [0, 2] }],
+    scoring: { origin: "practice", passingMark: { percent: 80, comparison: "atLeast" } },
+  });
+  const { attemptId } = created._meta;
+  const page = async (action, retakeNumber) =>
+    (await call("quiz_page", { attemptId, action, retakeNumber })).structuredContent;
+  const first = await page({ kind: "start", feedbackMode: "end", useScoring: true });
+  const original = await page({ kind: "finish" });
+  const [fresh, retry] = await Promise.all([page({ kind: "retake" }, 0), page({ kind: "retake" }, 0)]);
+  assert.deepEqual(fresh, retry);
+  assert.equal(fresh.page, 1);
+  assert.equal(fresh.answered, 0);
+  assert.equal(fresh.feedbackMode, "end");
+  assert.deepEqual(fresh.question, first.question);
+  assert.deepEqual(await page({ kind: "restore" }), fresh);
+  assert.notEqual(fresh.retake.resultId, created.structuredContent.resultId);
+  const answered = await page({ kind: "submit", page: 1, choiceIds: ["choice-1", "choice-3"] }, 1);
+  assert.deepEqual(await page({ kind: "restore" }), answered);
+  const done = await page({ kind: "finish" }, 1);
+  assert.equal(done.scoreDetails.passed, true);
+  assert.deepEqual(await page(), original);
+  const results = await call("get_quiz_results", { resultIds: [fresh.retake.resultId, created.structuredContent.resultId] });
+  assert.deepEqual(results.structuredContent.quizzes.map(quiz => quiz.score.correct).sort(), [0, 1]);
+  assert.equal((await page({ kind: "retake" }, 1)).retake.number, 2);
+  const expired = await client.callTool({ name: "quiz_page", arguments: { attemptId: randomUUID(), action: { kind: "retake" } } });
+  assert.ok(expired.isError);
+  assert.match(expired.content[0].text, /This quiz has expired or is unavailable. Start a new quiz./);
+});
