@@ -119,8 +119,8 @@ export function registerQuizTools(server: McpServer, widgetUri: string, history?
       }),
     }, async ({ resultIds, topic }) => {
       const results = await history.results(resultIds, topic);
-      return { structuredContent: results, content: [{ type: "text",
-        text: results.quizzes.length ? `Found ${results.quizzes.length} completed quizzes.` : "No matching completed quizzes." }] };
+      const text = results.quizzes.length ? JSON.stringify(results) : "No matching completed quizzes.";
+      return { structuredContent: results, content: [{ type: "text", text }] };
     });
   }
 
