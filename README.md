@@ -31,7 +31,7 @@ For console navigation, enrollment key settings, and a field-by-field guide to `
 
 Enable MagicDNS and HTTPS for your tailnet and permit Funnel for the sidecar node. For a new checkout, copy `.env.example` to `.env`. Set `TS_AUTHKEY` to an enrollment key for a persistent node. Only the sidecar receives the key. A named volume keeps its identity across container recreation. [Tailscale Funnel requirements](https://tailscale.com/docs/features/tailscale-funnel)
 
-Set `MCP_PUBLIC_HOST` to the exact Funnel hostname for Quizmaster. The example derives the development widget origin from this hostname. An empty or unset `MCP_BEARER_TOKEN` allows anyone with the URL to call the tools. Set a token to require `Authorization: Bearer <token>` on every `/mcp` request. The widget's JavaScript and CSS remain publicly readable.
+Set `TS_HOSTNAME=quizmaster-mcp` in `.env` for the sidecar’s short machine name. Set `MCP_PUBLIC_HOST` to the exact Funnel hostname for Quizmaster. The example derives the development widget origin from this hostname. An empty or unset `MCP_BEARER_TOKEN` allows anyone with the URL to call the tools. Set a token to require `Authorization: Bearer <token>` on every `/mcp` request. The widget's JavaScript and CSS remain publicly readable.
 
 Start the stack in the foreground:
 

@@ -33,13 +33,15 @@ Open the existing `.env` beside `compose.yaml`. On a fresh checkout, create it w
 
 ```dotenv
 TS_AUTHKEY=<paste the auth key from step 3>
+TS_HOSTNAME=quizmaster-mcp
 MCP_PUBLIC_HOST=quizmaster-mcp.example-tailnet.ts.net
 MCP_BEARER_TOKEN=
 QUIZ_DEV_ORIGIN=https://${MCP_PUBLIC_HOST}
 ```
 
 - **TS_AUTHKEY** enrolls the sidecar. Replace the entire placeholder, including angle brackets.
-- **MCP_PUBLIC_HOST** combines `quizmaster-mcp.` with the DNS name from step 1. Enter only the hostname.
+- **TS_HOSTNAME** is the short machine name you choose for the sidecar. Use `quizmaster-mcp` for this service.
+- **MCP_PUBLIC_HOST** combines that short name, a dot, and the tailnet DNS name from step 1. Enter only the hostname.
 - **MCP_BEARER_TOKEN** controls access to Quizmaster. Leave it empty for anonymous public access. For authentication, generate a separate secret locally, put it here, and configure your MCP client to send `Authorization: Bearer <secret>`.
 - **QUIZ_DEV_ORIGIN** can stay exactly as shown. Compose expands it to the HTTPS origin used to load the widget assets.
 
