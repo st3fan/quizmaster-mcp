@@ -7,7 +7,7 @@ Use a named tunnel to give your MCP client a stable address such as `https://qui
 1. In the Cloudflare dashboard, select your account and open **Networking → Tunnels → Create Tunnel**. Name the tunnel `quizmaster-mcp`.
 2. In the connector installation instructions, select **Docker**. Copy the token following `--token` in the generated command. Compose runs the connector for you.
 3. Open the tunnel’s **Routes → Add route → Published application**. Choose an unused subdomain such as `quizmaster` and select your domain.
-4. Set the service URL to **`http://quizmaster:8787`**. If the form splits the fields, choose **HTTP** and enter **`quizmaster:8787`**. Leave the path empty so both `/mcp` and `/dev/` reach the app. Keep the incoming public Host header. Save the route. Cloudflare creates its DNS record. [Tunnel routing](https://developers.cloudflare.com/tunnel/concepts/routing/)
+4. Set the service URL to **`http://quizmaster:8787`**. If the form splits the fields, choose **HTTP** and enter **`quizmaster:8787`**. Leave the path empty so both `/mcp` and `/dev/` reach the app. Save the route. Cloudflare creates its DNS record. [Tunnel routing](https://developers.cloudflare.com/tunnel/concepts/routing/)
 
 ## 2. Configure the checkout
 
@@ -22,7 +22,7 @@ MCP_BEARER_TOKEN=
 QUIZ_DEV_ORIGIN=https://${MCP_PUBLIC_HOST}
 ```
 
-Use the exact hostname from step 1 for `MCP_PUBLIC_HOST`. Only the connector receives `TUNNEL_TOKEN`. The separate `MCP_BEARER_TOKEN` controls access to Quizmaster. An empty value makes the MCP tools public. To require authentication, keep or set a secret here and configure your client to send it as a bearer token. Compose expands the last line for development widget assets.
+Cloudflare routes requests by hostname. Set `MCP_PUBLIC_HOST` to the hostname from step 1 for the public preview check and widget asset URLs. Only the connector receives `TUNNEL_TOKEN`. The separate `MCP_BEARER_TOKEN` controls access to Quizmaster. An empty value makes the MCP tools public. To require authentication, keep or set a secret here and configure your client to send it as a bearer token. Compose expands the last line for development widget assets.
 
 ## 3. Start and verify
 
@@ -41,7 +41,7 @@ docker compose exec -T quizmaster node --input-type=module - --public < scripts/
 
 This checks MCP discovery and reads the widget through public HTTPS. With the development origin configured as above, it also checks the JavaScript and CSS. Connect your MCP client to `https://quizmaster.example.com/mcp`, substituting your hostname. Create a one-question quiz to verify rendering.
 
-If Cloudflare returns **502**, check the route’s service name and port. Inside the connector, `localhost` refers to the connector itself. For **403**, check the forwarded Host against `MCP_PUBLIC_HOST`. For **401**, check the MCP bearer token. If the connector stays offline, check its logs and outbound access on port 7844. [Cloudflare setup and network requirements](https://developers.cloudflare.com/tunnel/get-started/)
+If Cloudflare returns **502**, check the route’s service name and port. Inside the connector, `localhost` refers to the connector itself. For **403**, check the front proxy’s access policies and whether the MCP client sent a browser `Origin` header. For **401**, check the MCP bearer token. If the connector stays offline, check its logs and outbound access on port 7844. [Cloudflare setup and network requirements](https://developers.cloudflare.com/tunnel/get-started/)
 
 ## 4. Stop or roll back
 
