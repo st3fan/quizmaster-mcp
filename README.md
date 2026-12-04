@@ -27,6 +27,7 @@ Refresh the ChatGPT connection when switching modes. Dev mode advertises a stabl
 ## Run with Tailscale Funnel
 
 The optional Compose sidecar joins your tailnet as `quizmaster-mcp` and gives ChatGPT a public HTTPS endpoint.
+For console navigation, enrollment key settings, and a field-by-field guide to `.env`, follow the [Tailscale Funnel runbook](runbook/tailscale.md).
 
 Enable MagicDNS and HTTPS for your tailnet and permit Funnel for the sidecar node. For a new checkout, copy `.env.example` to `.env`. Set `TS_AUTHKEY` to an enrollment key for a persistent node. Only the sidecar receives the key. A named volume keeps its identity across container recreation. [Tailscale Funnel requirements](https://tailscale.com/docs/features/tailscale-funnel)
 
