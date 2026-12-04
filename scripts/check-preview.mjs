@@ -3,7 +3,9 @@ import { setTimeout } from "node:timers/promises";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 
-const endpoint = new URL("http://127.0.0.1:8787/mcp");
+const publicCheck = process.argv.includes("--public");
+if (publicCheck && !process.env.MCP_PUBLIC_HOST) throw new Error("Set MCP_PUBLIC_HOST for the public check.");
+const endpoint = new URL("/mcp", publicCheck ? `https://${process.env.MCP_PUBLIC_HOST}` : "http://127.0.0.1:8787");
 const token = process.env.MCP_BEARER_TOKEN;
 const requestInit = token ? { headers: { Authorization: `Bearer ${token}` } } : undefined;
 for (let attempt = 1; ; attempt++) {

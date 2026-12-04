@@ -80,13 +80,19 @@ const host = process.env.HOST ?? "127.0.0.1";
 const port = Number(process.env.PORT ?? 8787);
 const logRequests = (process.env.LOG_MCP_REQUESTS ?? (process.env.NODE_ENV === "production" ? "0" : "1")) === "1";
 
-const publicHost = process.env.MCP_PUBLIC_HOST?.toLowerCase();
-const localHosts = new Set(["localhost", "127.0.0.1", "[::1]"].flatMap(name => [name, `${name}:${port}`]));
 const tokenDigest = (token: string) => createHash("sha256").update(token).digest();
 const expectedToken = process.env.MCP_BEARER_TOKEN && tokenDigest(process.env.MCP_BEARER_TOKEN);
 
 const httpServer = createServer(async (request, response) => {
   const path = request.url?.split("?", 1)[0];
+  if (path === "/healthz") {
+    if (request.method !== "GET" && request.method !== "HEAD") {
+      response.writeHead(405, { Allow: "GET, HEAD" }).end();
+      return;
+    }
+    response.writeHead(200, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" }).end("ok\n");
+    return;
+  }
   if (devOrigin && (path === "/dev/widget.js" || path === "/dev/widget.css")) {
     if (request.method !== "GET" && request.method !== "HEAD") {
       response.writeHead(405, { Allow: "GET, HEAD" }).end();
@@ -113,11 +119,6 @@ const httpServer = createServer(async (request, response) => {
       response.writeHead(401, { "WWW-Authenticate": "Bearer" }).end();
       return;
     }
-  }
-  const authority = request.headers.host?.toLowerCase() ?? "";
-  if (publicHost && authority !== publicHost && !localHosts.has(authority)) {
-    response.writeHead(403).end();
-    return;
   }
 
   const messages: { method: string; tool?: string }[] | undefined = logRequests ? [] : undefined;
