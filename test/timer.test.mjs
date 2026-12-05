@@ -100,3 +100,56 @@ for (const feedbackMode of ["immediate", "end"]) {
     assert.equal((await page({ kind: "restore" })).timedOut, true);
   });
 }
+
+test("timed end screen retains answers and deadline until grading", { skip: !process.env.QUIZ_TEST_MONGODB_URI }, async t => {
+  const uri = new URL(process.env.QUIZ_TEST_MONGODB_URI);
+  uri.pathname = "/review_" + randomUUID().replaceAll("-", "");
+  const client = new MongoClient(uri.href);
+  t.after(async () => { try { await client.db().dropDatabase(); } finally { await client.close(); } });
+  const history = await History.open(client, 30);
+  const records = client.db().collection("attempts");
+  for (const feedbackMode of ["end", "immediate"]) {
+    const { attemptId, resultId } = await history.create({ topic: "Review", durationMinutes: 5, feedbackMode,
+      questions: [
+        { prompt: "First", choices: ["A", "B"], correctChoiceIndex: 0 },
+        { prompt: "Last", choices: ["A", "B", "C"], correctChoiceIndices: [0, 1] },
+      ] });
+    const page = action => history.quizPage(attemptId, action);
+    await page({ kind: "start", feedbackMode });
+    const deadline = (await records.findOne({ _id: attemptId })).deadline;
+    const deferred = feedbackMode === "end";
+    if (deferred) await page({ kind: "submit", page: 1, choiceId: "choice-2" });
+    else await page({ kind: "go", page: 2 });
+    const last = { kind: "submit", page: 2, choiceIds: ["choice-2", "choice-3"] };
+    await page(last);
+    const review = await page(last);
+    assert.equal(review.page, 3);
+    assert.equal(review.completed, false);
+    assert.equal(review.answered, deferred ? 2 : 1);
+    assert.equal(review.question, undefined);
+    assert.equal(review.timer.paused, false);
+    assert.equal((await history.results([resultId])).quizzes.length, 0);
+    assert.equal((await page({ kind: "restore" })).page, 3);
+    assert.deepEqual((await page({ kind: "go", page: 2 })).choiceIds, last.choiceIds);
+    const revised = { ...last, choiceIds: ["choice-1", "choice-2"] };
+    if (deferred) {
+      const saved = await page(revised);
+      assert.equal(saved.answered, 2);
+      assert.equal(saved.page, 3);
+      assert.equal(saved.tally, undefined);
+    } else {
+      await assert.rejects(page(revised), /already has a scored answer/);
+      await page({ kind: "go", page: 3 });
+    }
+    assert.deepEqual((await records.findOne({ _id: attemptId })).deadline, deadline);
+    if (!deferred) await records.updateOne({ _id: attemptId }, { $set: { deadline: new Date(Date.now() - 1) } });
+    const [final, retry] = await Promise.all([page({ kind: "finish" }), page({ kind: "finish" })]);
+    assert.deepEqual(retry, final);
+    assert.equal(final.completed, true);
+    assert.equal(!!final.timedOut, !deferred);
+    assert.equal(final.timer, undefined);
+    const [result] = (await history.results([resultId])).quizzes;
+    assert.equal(result.score.correct, deferred ? 1 : 0);
+    assert.deepEqual(result.answers[1].selectedChoices, deferred ? ["A", "B"] : ["B", "C"]);
+  }
+});

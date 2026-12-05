@@ -329,13 +329,30 @@ function TopicQuiz({ app, quiz, attemptId, saved, viewButton }: TopicQuizProps &
     {error && <p role="alert">{error}</p>}
   </>;
   const finish = !state.completed && page === quiz.questionCount;
+  const review = !!timer && !question;
+  const openReview = !!timer && finish;
   const finishButton = <button type="button" disabled={busy}
-    onClick={() => void act({ kind: "finish" })}>Finish</button>;
+    onClick={() => void act(openReview ? { kind: "go", page: page + 1 } : { kind: "finish" })}>
+    {openReview ? "Review" : review ? "See Results" : "Finish"}
+  </button>;
   const finishControls = timer ? <span className="exam-finish-controls">
     <button type="button" disabled={busy}
       onClick={() => void act({ kind: "pause", revision: timer.revision })}>Pause</button>
     {finishButton}
   </span> : finishButton;
+  if (review) return <>
+    <header className="quiz-heading score-heading"><h2>{quiz.topic}</h2>{viewButton}</header>
+    <section className="quiz-score">
+      <h2>You have reached the end of the test</h2>
+      <p>You answered {state.answered} of {quiz.questionCount} questions.</p>
+      {timerDisplay}
+    </section>
+    <nav className="quiz-navigation" aria-label="Quiz pages">
+      <button type="button" disabled={busy} onClick={() => void act({ kind: "go", page: page - 1 })}>Back</button>
+      {finishControls}
+    </nav>
+    {error && <p role="alert">{error}</p>}
+  </>;
   const navigation = (
     <nav className="quiz-navigation" aria-label="Quiz pages">
       {timer && !finish && finishControls}
@@ -414,7 +431,7 @@ function TopicQuiz({ app, quiz, attemptId, saved, viewButton }: TopicQuizProps &
         question={question}
         initialChoices={state.choiceIds ?? (state.choiceId ? [state.choiceId] : [])}
         checkAnswer={ids => act({ kind: "submit", page, ...(question.selectionCount ? { choiceIds: ids } : { choiceId: ids[0] }) })}
-        locked={state.completed || !!state.choiceId || !!state.choiceIds}
+        locked={state.completed || (!(timer && feedbackAtEnd) && (!!state.choiceId || !!state.choiceIds))}
         feedback={state}
         navigation={navigation}
         busy={busy}

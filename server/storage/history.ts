@@ -43,7 +43,7 @@ function quizIntro({ questions, scoring, scoringNote, durationMinutes }: Attempt
 }
 
 function lastReachablePage(record: StoredAttempt, page: number) {
-  if (record.completedAt) return record.questions.length + 1;
+  if (record.completedAt || (record.deadline && page >= record.questions.length)) return record.questions.length + 1;
   if (record.feedbackMode === "immediate") return record.questions.length;
   if (record.furthestPage !== undefined) return record.furthestPage;
   // Older attempts stored only the current page and the submitted answers.
@@ -283,20 +283,26 @@ export class History {
         const item = record.questions[action.page - 1];
         if (record.completedAt || !item) throw new Error("This question cannot be submitted.");
         const questionId = item.question.id;
-        const previous = record.answers.find(answer => answer.questionId === questionId);
+        const index = record.answers.findIndex(answer => answer.questionId === questionId);
+        const previous = index < 0 ? undefined : record.answers[index];
         if (action.page !== page) {
-          if (record.feedbackMode === "end" && previous && sameSelection(previous, action)) return renderPage(record, page);
+          if ((record.feedbackMode === "end" || record.deadline) && previous && sameSelection(previous, action)) return renderPage(record, page);
           throw new Error("This question cannot be submitted.");
         }
-        if (!previous) {
+        const deferred = record.feedbackMode === "end";
+        if (!previous || (record.deadline && deferred)) {
           const answer = { questionId, ...(action.choiceIds ? { choiceIds: action.choiceIds } : { choiceId: action.choiceId }), review: reviewChoice(item, action) };
-          const advance = record.feedbackMode === "end";
-          const nextPage = advance ? Math.min(page + 1, record.questions.length) : page;
-          if (advance) record.furthestPage = Math.max(limit, nextPage);
-          const updated = await this.records.updateOne(filter, { $push: { answers: answer },
-            $set: { page: nextPage, ...(advance && { furthestPage: record.furthestPage }) }, $max: activeDeadline(now) });
+          const lastQuestion = page === record.questions.length;
+          const nextPage = record.deadline && lastQuestion ? scorePage : deferred && !lastQuestion ? page + 1 : page;
+          if (deferred) record.furthestPage = Math.max(limit, nextPage);
+          const updated = await this.records.updateOne(filter, {
+            ...(!previous && { $push: { answers: answer } }),
+            $set: { page: nextPage, ...(previous && { [`answers.${index}`]: answer }),
+              ...(deferred && { furthestPage: record.furthestPage }) }, $max: activeDeadline(now),
+          });
           if (!updated.matchedCount) continue;
-          record.answers.push(answer);
+          if (previous) record.answers[index] = answer;
+          else record.answers.push(answer);
           return renderPage(record, nextPage);
         } else if (!sameSelection(previous, action)) throw new Error("This question already has a scored answer.");
       }
