@@ -20,24 +20,12 @@ body {
 body:has(.quiz-widget[data-fullscreen]) {
   box-sizing: border-box;
   min-block-size: 100dvh;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-}
-
-body:has(.quiz-widget[data-fullscreen])::before,
-body:has(.quiz-widget[data-fullscreen])::after {
-  content: "";
-  flex: 1 0 0px;
-}
-
-/* Leave more space below the card, including scroll clearance for the composer. */
-body:has(.quiz-widget[data-fullscreen])::after {
-  flex-grow: 2;
-  min-block-size: 7rem;
+  /* Let the last control scroll clear of the host's message box. */
+  padding-block-end: 7rem;
 }
 
 body:has(.quiz-widget[data-fullscreen]) #root {
+  margin-inline: auto;
   inline-size: min(100%, 44rem);
   min-inline-size: 0;
 }
