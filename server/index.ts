@@ -18,7 +18,7 @@ const timerSweep = setInterval(() => {
 }, 5000);
 timerSweep.unref();
 
-const releaseUri = "ui://widget/quiz-v16.html";
+const releaseUri = "ui://widget/quiz-v17.html";
 const devUri = "ui://widget/quiz-dev.html";
 const devOrigin = process.env.QUIZ_DEV_ORIGIN && new URL(process.env.QUIZ_DEV_ORIGIN);
 if (devOrigin && (devOrigin.protocol !== "https:" || devOrigin.href !== devOrigin.origin + "/")) {
@@ -72,7 +72,7 @@ function createQuizServer() {
         _meta: { ui: { csp: { resourceDomains: [devOrigin.origin] } } } }],
     }));
   }
-  for (const uri of [releaseUri, "ui://widget/quiz-v15.html", "ui://widget/quiz-v14.html", "ui://widget/quiz-v13.html", "ui://widget/quiz-v12.html", "ui://widget/quiz-v11.html", "ui://widget/quiz-v10.html", "ui://widget/quiz-v9.html", "ui://widget/quiz-v8.html", "ui://widget/quiz-v7.html", "ui://widget/quiz-v6.html", "ui://widget/quiz-v5.html", "ui://widget/quiz-v4.html", "ui://widget/quiz-v3.html", "ui://widget/quiz-v2.html", "ui://widget/quiz.html"]) {
+  for (const uri of [releaseUri, "ui://widget/quiz-v16.html", "ui://widget/quiz-v15.html", "ui://widget/quiz-v14.html", "ui://widget/quiz-v13.html", "ui://widget/quiz-v12.html", "ui://widget/quiz-v11.html", "ui://widget/quiz-v10.html", "ui://widget/quiz-v9.html", "ui://widget/quiz-v8.html", "ui://widget/quiz-v7.html", "ui://widget/quiz-v6.html", "ui://widget/quiz-v5.html", "ui://widget/quiz-v4.html", "ui://widget/quiz-v3.html", "ui://widget/quiz-v2.html", "ui://widget/quiz.html"]) {
     registerAppResource(server, uri === releaseUri ? "quiz-widget" : uri, uri, {}, async () => ({
       contents: [{ uri, mimeType: RESOURCE_MIME_TYPE, text: releaseHtml }],
     }));
