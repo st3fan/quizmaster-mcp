@@ -20,8 +20,21 @@ body {
 body:has(.quiz-widget[data-fullscreen]) {
   box-sizing: border-box;
   min-block-size: 100dvh;
-  display: grid;
-  place-items: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+body:has(.quiz-widget[data-fullscreen])::before,
+body:has(.quiz-widget[data-fullscreen])::after {
+  content: "";
+  flex: 1 0 0px;
+}
+
+/* Leave more space below the card, including scroll clearance for the composer. */
+body:has(.quiz-widget[data-fullscreen])::after {
+  flex-grow: 2;
+  min-block-size: 7rem;
 }
 
 body:has(.quiz-widget[data-fullscreen]) #root {
