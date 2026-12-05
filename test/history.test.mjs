@@ -82,13 +82,22 @@ for (const mode of ["immediate", "end"]) {
       return result.structuredContent;
     };
     await view(page({ kind: "start", feedbackMode: mode }));
-    assert.equal((await view(go(2))).answered, 0);
+    if (mode === "end") {
+      assert.equal((await view(page())).canGoNext, false);
+      assert.ok((await go(2)).isError);
+      const advanced = await view(answer(1, "choice-1"));
+      assert.equal(advanced.page, 2);
+      assert.deepEqual(await view(page({ kind: "restore" })), advanced);
+      assert.equal((await view(go(1))).canGoNext, true);
+    }
+    assert.equal((await view(go(2))).answered, mode === "end" ? 1 : 0);
     assert.equal((await view(page())).question.category, undefined);
     assert.equal((await view(page())).page, 2);
     const [first, retry] = await Promise.all([1, 2].map(() => view(answer(2, "choice-2"))));
     assert.deepEqual(first, retry);
     assert.equal(first.categoryScores, undefined);
-    assert.equal(first.answered, 1);
+    assert.equal(first.answered, mode === "end" ? 2 : 1);
+    assert.equal(first.page, mode === "end" ? 3 : 2);
     assert.equal(first.correctChoiceId, mode === "immediate" ? "choice-1" : undefined);
     assert.equal(first.selectedExplanation, mode === "immediate" ? "B is wrong." : undefined);
     assert.ok((await answer(2, "choice-1")).isError);
@@ -158,9 +167,16 @@ test("exam-length quizzes use the advertised limits through completion and revie
     const created = await call("create_quiz", { topic: "Exam practice", questionCount: count, questions, feedbackMode });
     const page = async action => (await call("quiz_page", { attemptId: created._meta.attemptId, action })).structuredContent;
     await page({ kind: "start", feedbackMode });
-    await page({ kind: "go", page: count });
+    if (feedbackMode === "end") {
+      for (let i = 1; i < count; i++) {
+        const next = await page({ kind: "submit", page: i, choiceId: "choice-2" });
+        assert.equal(next.page, i + 1);
+      }
+    } else await page({ kind: "go", page: count });
     assert.equal((await page()).question.category, questions.at(-1).category);
     const submitted = await page({ kind: "submit", page: count, choiceId: "choice-1" });
+    assert.equal(submitted.page, count);
+    assert.equal(submitted.completed, false);
     assert.equal(submitted.correctChoiceId, feedbackMode === "immediate" ? "choice-1" : undefined);
     const final = await page({ kind: "finish" });
     assert.equal(final.page, count + 1);

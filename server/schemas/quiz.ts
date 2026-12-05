@@ -215,6 +215,7 @@ export const quizPageSchema = z.object({
   timer: z.object({
     paused: z.boolean(), remainingMs: z.number().nonnegative(), revision: z.int().nonnegative(),
   }).optional(),
+  canGoNext: z.boolean().optional(),
   timedOut: z.boolean().optional(),
   retake: z.object({ number: z.int().positive(), resultId: z.uuid() }).optional(),
   scoreDetails: scoreDetailsSchema.optional(),

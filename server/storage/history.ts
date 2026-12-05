@@ -12,6 +12,7 @@ interface StoredAttempt extends Attempt {
   timedOut?: boolean;
   awaitingStart?: true;
   page?: number;
+  furthestPage?: number;
   _id: string;
   resultId: string;
   activeSlot?: number;
@@ -41,6 +42,17 @@ function quizIntro({ questions, scoring, scoringNote, durationMinutes }: Attempt
   };
 }
 
+function lastReachablePage(record: StoredAttempt, page: number) {
+  if (record.completedAt) return record.questions.length + 1;
+  if (record.feedbackMode === "immediate") return record.questions.length;
+  if (record.furthestPage !== undefined) return record.furthestPage;
+  // Older attempts stored only the current page and the submitted answers.
+  const answered = new Set(record.answers.map(answer => answer.questionId));
+  const lastAnswered = record.questions.reduce((last, item, index) =>
+    answered.has(item.question.id) ? index + 1 : last, 0);
+  return Math.min(record.questions.length, Math.max(page, lastAnswered + 1));
+}
+
 function renderPage(record: StoredAttempt, page: number): QuizPage {
   const item = record.questions[page - 1];
   const answer = record.answers.find(answer => answer.questionId === item?.question.id);
@@ -57,6 +69,7 @@ function renderPage(record: StoredAttempt, page: number): QuizPage {
   return {
     ...base,
     ...(record.deadline && { timer: { paused: false, remainingMs: Math.max(0, record.deadline.getTime() - Date.now()), revision } }),
+    ...(record.feedbackMode === "end" && !record.completedAt && { canGoNext: page < lastReachablePage(record, page) }),
     ...(record.timedOut && { timedOut: true }),
     ...(page > record.questions.length && record.completedAt && finalScore(record)),
     question: item?.question, choiceId: answer?.choiceId, choiceIds: answer?.choiceIds,
@@ -252,10 +265,11 @@ export class History {
       }
       if (record.pausedRemainingMs !== undefined) return renderPage(record, page);
       if (record.timedOut && action?.kind === "submit") return renderPage(record, page);
+      const limit = lastReachablePage(record, page);
       let target = page;
       if (action?.kind === "go") {
         target = action.page;
-        if (target > (record.completedAt ? scorePage : scorePage - 1)) throw new Error("Page unavailable.");
+        if (target > limit) throw new Error("Page unavailable.");
       } else if (action?.kind === "finish" && !record.completedAt) {
         if (!record.deadline && page !== scorePage - 1) throw new Error("Finish from the last question.");
         const updated = await this.records.updateOne(filter, {
@@ -265,19 +279,30 @@ export class History {
         if (!updated.matchedCount) continue;
         return this.quizPage(rootAttemptId, undefined, retakeNumber ?? 0);
       } else if (action?.kind === "submit") {
-        if (record.completedAt || action.page !== page) throw new Error("This question cannot be submitted.");
-        const item = record.questions[page - 1];
+        const item = record.questions[action.page - 1];
+        if (record.completedAt || !item) throw new Error("This question cannot be submitted.");
         const questionId = item.question.id;
         const previous = record.answers.find(answer => answer.questionId === questionId);
+        if (action.page !== page) {
+          if (record.feedbackMode === "end" && previous && sameSelection(previous, action)) return renderPage(record, page);
+          throw new Error("This question cannot be submitted.");
+        }
         if (!previous) {
           const answer = { questionId, ...(action.choiceIds ? { choiceIds: action.choiceIds } : { choiceId: action.choiceId }), review: reviewChoice(item, action) };
-          const updated = await this.records.updateOne(filter, { $push: { answers: answer }, $set: { page }, $max: activeDeadline(now) });
+          const advance = record.feedbackMode === "end";
+          const nextPage = advance ? Math.min(page + 1, record.questions.length) : page;
+          if (advance) record.furthestPage = Math.max(limit, nextPage);
+          const updated = await this.records.updateOne(filter, { $push: { answers: answer },
+            $set: { page: nextPage, ...(advance && { furthestPage: record.furthestPage }) }, $max: activeDeadline(now) });
           if (!updated.matchedCount) continue;
           record.answers.push(answer);
+          return renderPage(record, nextPage);
         } else if (!sameSelection(previous, action)) throw new Error("This question already has a scored answer.");
       }
       if (target !== page) {
-        const updated = await this.records.updateOne(filter, { $set: { page: target }, ...(!record.completedAt && { $max: activeDeadline(now) }) });
+        if (!record.completedAt && record.feedbackMode === "end") record.furthestPage = limit;
+        const updated = await this.records.updateOne(filter, { $set: { page: target,
+          ...(record.furthestPage !== undefined && { furthestPage: record.furthestPage }) }, ...(!record.completedAt && { $max: activeDeadline(now) }) });
         if (!updated.matchedCount) continue;
       }
       return renderPage(record, target);

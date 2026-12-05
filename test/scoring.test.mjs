@@ -65,7 +65,7 @@ for (const useScoring of [true, false]) {
     await page({ ...start, useScoring: !useScoring });
     for (let i = 1; i <= 5; i++) {
       await page({ kind: "go", page: i });
-      if (i <= 3) await page({ kind: "submit", page: i, choiceId: "choice-1" });
+      if (i <= 3 || (useScoring && i === 4)) await page({ kind: "submit", page: i, choiceId: i <= 3 ? "choice-1" : "choice-2" });
     }
     const { scoreDetails } = await page({ kind: "finish" });
     assert.equal(scoreDetails.rawPercent, 60);

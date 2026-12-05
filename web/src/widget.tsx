@@ -324,7 +324,7 @@ function TopicQuiz({ app, quiz, attemptId, saved, viewButton }: TopicQuizProps &
       {timer && !finish && finishControls}
       <button type="button" disabled={busy || page === 1}
         onClick={() => void act({ kind: "go", page: page - 1 })}>Back</button>
-      {finish ? finishControls : <button type="button" disabled={busy || !question}
+      {finish ? finishControls : <button type="button" disabled={busy || !question || state.canGoNext === false}
         onClick={() => void act({ kind: "go", page: page + 1 })}>Next</button>}
     </nav>
   );
