@@ -26,6 +26,7 @@ export type Question = z.infer<typeof questionSchema>;
 
 const maxQuestions = 75;
 const questionCountSchema = z.number().int().min(1).max(maxQuestions);
+const durationMinutesSchema = z.int().min(1).max(28 * 24 * 60).optional();
 const feedbackModeSchema = z.enum(["end", "immediate"]);
 
 function normalizedText(text: string) {
@@ -80,6 +81,7 @@ const scoringFields = {
 
 export const createQuizSchema = z.strictObject({
   ...scoringFields,
+  durationMinutes: durationMinutesSchema.describe("Optional time limit in whole minutes. Omit for untimed quizzes."),
   topic: z.string().trim().min(1).max(120).describe("The quiz topic requested by the user."),
   questionCount: questionCountSchema.describe(`The number of questions requested by the user, from 1 to ${maxQuestions}.`),
   feedbackMode: feedbackModeSchema.optional()
@@ -110,6 +112,7 @@ const quizQuestionSchema = z.object({
 });
 
 const introSchema = z.object({
+  durationMinutes: durationMinutesSchema,
   ...scoringFields,
   domains: z.array(z.object({ name: z.string(), count: questionCountSchema })),
   multipleAnswerCount: z.int().nonnegative(),
@@ -190,6 +193,7 @@ export const pageActionSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("start"), feedbackMode: feedbackModeSchema, useScoring: z.boolean().optional() }),
   z.object({ kind: z.literal("go"), page: z.int().positive() }),
   z.object({ kind: z.literal("submit"), page: questionCountSchema, ...selectionFields }),
+  z.object({ kind: z.enum(["pause", "resume"]), revision: z.int().nonnegative() }),
   z.object({ kind: z.literal("finish") }),
   z.object({ kind: z.literal("retake") }),
   z.object({ kind: z.literal("restore") }),
@@ -208,6 +212,10 @@ const scoreDetailsSchema = z.object({
 });
 
 export const quizPageSchema = z.object({
+  timer: z.object({
+    paused: z.boolean(), remainingMs: z.number().nonnegative(), revision: z.int().nonnegative(),
+  }).optional(),
+  timedOut: z.boolean().optional(),
   retake: z.object({ number: z.int().positive(), resultId: z.uuid() }).optional(),
   scoreDetails: scoreDetailsSchema.optional(),
   intro: introSchema.optional(),
