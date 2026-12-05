@@ -433,6 +433,9 @@ function Widget() {
         setMode(context.displayMode);
         setViewError("");
       }
+      if (context?.safeAreaInsets) {
+        document.documentElement.style.setProperty("--quiz-host-top-inset", `${context.safeAreaInsets.top}px`);
+      }
       if (context?.availableDisplayModes) setAvailableModes(context.availableDisplayModes);
       if (context?.theme) applyDocumentTheme(context.theme);
       if (context?.styles?.variables) applyHostStyleVariables(context.styles.variables);

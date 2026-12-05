@@ -20,6 +20,7 @@ body {
 body:has(.quiz-widget[data-fullscreen]) {
   box-sizing: border-box;
   min-block-size: 100dvh;
+  padding-block-start: calc(var(--quiz-host-top-inset, 0px) + clamp(1.5rem, 5dvh, 3rem));
   /* Let the last control scroll clear of the host's message box. */
   padding-block-end: 7rem;
 }
