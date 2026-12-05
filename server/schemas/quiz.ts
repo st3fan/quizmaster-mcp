@@ -26,7 +26,8 @@ export type Question = z.infer<typeof questionSchema>;
 
 const maxQuestions = 75;
 const questionCountSchema = z.number().int().min(1).max(maxQuestions);
-const durationMinutesSchema = z.int().min(1).max(28 * 24 * 60).optional();
+export const maxDurationMinutes = 28 * 24 * 60;
+const durationMinutesSchema = z.int().min(1).max(maxDurationMinutes).optional();
 const feedbackModeSchema = z.enum(["end", "immediate"]);
 
 function normalizedText(text: string) {
@@ -190,7 +191,8 @@ export type QuizAnswerResult = z.infer<typeof quizAnswerResultSchema>;
 export type QuizReviewAnswer = z.infer<typeof quizReviewAnswerSchema>;
 
 export const pageActionSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("start"), feedbackMode: feedbackModeSchema, useScoring: z.boolean().optional() }),
+  z.object({ kind: z.literal("start"), feedbackMode: feedbackModeSchema, useScoring: z.boolean().optional(),
+    durationMinutes: durationMinutesSchema.nullable().describe("Minutes to use at Start. Null disables timing. Omit to use the authored setting.") }),
   z.object({ kind: z.literal("go"), page: z.int().positive() }),
   z.object({ kind: z.literal("submit"), page: questionCountSchema, ...selectionFields }),
   z.object({ kind: z.enum(["pause", "resume"]), revision: z.int().nonnegative() }),

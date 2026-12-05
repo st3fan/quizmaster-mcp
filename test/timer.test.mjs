@@ -16,6 +16,31 @@ for (const feedbackMode of ["immediate", "end"]) {
     const records = client.db().collection("attempts");
     const quiz = { topic: "Timer", durationMinutes: 1, feedbackMode,
       questions: ["First", "Last"].map(prompt => ({ prompt, choices: ["A", "B"], correctChoiceIndex: 0 })) };
+    for (const [authored, selected] of [[undefined, 2], [1, 3], [1, null]]) {
+      const { attemptId } = await history.create({ ...quiz, durationMinutes: authored });
+      const page = action => history.quizPage(attemptId, action);
+      assert.equal((await page({ kind: "restore" })).intro.durationMinutes, authored);
+      const started = await page({ kind: "start", feedbackMode, durationMinutes: selected });
+      assert.equal(started.feedbackMode, feedbackMode);
+      const saved = await records.findOne({ _id: attemptId });
+      assert.equal(saved.durationMinutes, selected ?? undefined);
+      if (selected) {
+        assert.ok(started.timer.remainingMs > selected * 60000 - 5000);
+        assert.ok(started.timer.remainingMs <= selected * 60000);
+      } else {
+        assert.equal(started.timer, undefined);
+        assert.equal(saved.deadline, undefined);
+      }
+      await page({ kind: "start", feedbackMode, durationMinutes: 10 });
+      assert.deepEqual((await records.findOne({ _id: attemptId })).deadline, saved.deadline);
+      assert.equal(!!(await page({ kind: "restore" })).timer, !!selected);
+      await page({ kind: "submit", page: 1, choiceId: "choice-1" });
+      await page({ kind: "go", page: 2 });
+      await page({ kind: "finish" });
+      const retake = await page({ kind: "retake" });
+      assert.equal(!!retake.timer, !!selected);
+      if (selected) assert.ok(retake.timer.remainingMs > selected * 60000 - 5000);
+    }
     const { attemptId, resultId, start } = await history.create(quiz);
     const page = (action, retake) => history.quizPage(attemptId, action, retake);
     const record = () => records.findOne({ _id: attemptId });

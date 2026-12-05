@@ -363,6 +363,19 @@ button:disabled {
 .intro-setting input:checked { background: CanvasText; color: Canvas; }
 .intro-setting input:checked::before { margin-inline-start: auto; }
 
+.exam-duration {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-block-end: 1rem;
+}
+
+.exam-duration input {
+  width: 6rem;
+  font: inherit;
+}
+
 .exam-timer {
   display: flex;
   align-items: center;
