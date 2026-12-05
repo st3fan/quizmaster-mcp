@@ -9,6 +9,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import {
   feedbackSchema,
+  maxDurationMinutes,
   questionSchema,
   quizPageSchema,
   quizAttemptMetaSchema,
@@ -213,6 +214,8 @@ function TopicQuiz({ app, quiz, attemptId, saved, viewButton }: TopicQuizProps &
     return () => { active = false; window.clearTimeout(timeout); };
   }, [app, attemptId, retakeNumber, timer, busy]);
   const [initialFeedback, setInitialFeedback] = useState(saved.feedbackMode);
+  const [timed, setTimed] = useState(saved.intro?.durationMinutes !== undefined);
+  const [minutes, setMinutes] = useState(String(saved.intro?.durationMinutes ?? ""));
   const [useScoring, setUseScoring] = useState(!!saved.intro?.scoring);
   const feedbackAtEnd = state.feedbackMode === "end";
   const correct = state.completed ? state.tally?.correct : undefined;
@@ -266,7 +269,7 @@ function TopicQuiz({ app, quiz, attemptId, saved, viewButton }: TopicQuizProps &
     return (
       <>
         <header className="quiz-heading score-heading"><h2>{quiz.topic}</h2>{viewButton}</header>
-        <p className="intro-count">{quiz.questionCount} {quiz.questionCount === 1 ? "question" : "questions"} · {state.intro.durationMinutes ? `${state.intro.durationMinutes} min` : "Untimed"}</p>
+        <p className="intro-count">{quiz.questionCount} {quiz.questionCount === 1 ? "question" : "questions"}</p>
         <dl className="quiz-facts">
           <div><dt>Question types</dt><dd>{format}</dd></div>
           <div><dt>Answer explanations</dt><dd>{explanations}</dd></div>
@@ -293,9 +296,23 @@ function TopicQuiz({ app, quiz, attemptId, saved, viewButton }: TopicQuizProps &
           <input type="checkbox" role="switch" checked={initialFeedback === "immediate"} disabled={busy}
             onChange={event => setInitialFeedback(event.target.checked ? "immediate" : "end")} />
         </label>
-        <button type="button" disabled={busy} onClick={() => void act({ kind: "start", feedbackMode: initialFeedback, useScoring })}>
-          {busy ? "Starting…" : "Start quiz"}
-        </button>
+        <form onSubmit={event => {
+          event.preventDefault();
+          if (!busy) void act({ kind: "start", feedbackMode: initialFeedback, useScoring,
+            durationMinutes: timed ? Number(minutes) : null });
+        }}>
+          <label className="intro-setting">
+            Timed exam
+            <input type="checkbox" role="switch" checked={timed} disabled={busy}
+              onChange={event => setTimed(event.target.checked)} />
+          </label>
+          {timed && <label className="exam-duration">
+            Duration (minutes)
+            <input type="number" min={1} max={maxDurationMinutes} step={1} required
+              value={minutes} disabled={busy} onChange={event => setMinutes(event.target.value)} />
+          </label>}
+          <button type="submit" disabled={busy}>{busy ? "Starting…" : "Start quiz"}</button>
+        </form>
         {error && <p role="alert">{error}</p>}
       </>
     );

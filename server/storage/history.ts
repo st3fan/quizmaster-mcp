@@ -222,10 +222,11 @@ export class History {
       if (record.awaitingStart) {
         if (!action) return { page: 0, answered: 0, completed: false, feedbackMode: record.feedbackMode, intro: quizIntro(record) };
         if (action.kind !== "start") throw new Error("Start the quiz before continuing.");
+        const durationMinutes = action.durationMinutes === undefined ? record.durationMinutes : action.durationMinutes;
         await this.records.updateOne({ _id: attemptId, awaitingStart: true, purgeAt: { $gt: now } }, {
-          $unset: { awaitingStart: "" }, $set: {
-            ...(record.durationMinutes && { page: 1, deadline: new Date(now.getTime() + record.durationMinutes * 60000) }),
-            feedbackMode: action.feedbackMode, useScoring: !!record.scoring && (action.useScoring ?? true) }, $max: this.runningLifetime(now, record.durationMinutes),
+          $unset: { awaitingStart: "", ...(!durationMinutes && { durationMinutes: "" as const }) }, $set: {
+            ...(durationMinutes && { durationMinutes, page: 1, deadline: new Date(now.getTime() + durationMinutes * 60000) }),
+            feedbackMode: action.feedbackMode, useScoring: !!record.scoring && (action.useScoring ?? true) }, $max: this.runningLifetime(now, durationMinutes ?? undefined),
         });
         // Return the committed state, including when another widget won the start race.
         continue;
