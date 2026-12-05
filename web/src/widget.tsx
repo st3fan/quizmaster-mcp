@@ -300,29 +300,32 @@ function TopicQuiz({ app, quiz, attemptId, saved, viewButton }: TopicQuizProps &
       </>
     );
   }
-  const timerControls = timer && <div className="exam-timer">
+  const timerDisplay = timer && <div className="exam-timer">
     <ExamClock timer={timer} />
-    <button type="button" disabled={busy} onClick={() => void act({
-      kind: timer.paused ? "resume" : "pause", revision: timer.revision,
-    })}>{timer.paused ? "Resume" : "Pause"}</button>
+    {timer.paused && <button type="button" disabled={busy}
+      onClick={() => void act({ kind: "resume", revision: timer.revision })}>Resume</button>}
   </div>;
   if (timer?.paused) return <>
     <header className="quiz-heading score-heading"><h2>{quiz.topic}</h2>{viewButton}</header>
     <p role="status">Quiz paused</p>
-    {timerControls}
+    {timerDisplay}
     {error && <p role="alert">{error}</p>}
   </>;
   const finish = !state.completed && page === quiz.questionCount;
+  const finishButton = <button type="button" disabled={busy}
+    onClick={() => void act({ kind: "finish" })}>Finish</button>;
+  const finishControls = timer ? <span className="exam-finish-controls">
+    <button type="button" disabled={busy}
+      onClick={() => void act({ kind: "pause", revision: timer.revision })}>Pause</button>
+    {finishButton}
+  </span> : finishButton;
   const navigation = (
     <nav className="quiz-navigation" aria-label="Quiz pages">
-      {timer && !finish && <button type="button" disabled={busy}
-        onClick={() => void act({ kind: "finish" })}>Finish</button>}
+      {timer && !finish && finishControls}
       <button type="button" disabled={busy || page === 1}
         onClick={() => void act({ kind: "go", page: page - 1 })}>Back</button>
-      <button type="button" disabled={busy || !question}
-        onClick={() => void act(finish ? { kind: "finish" } : { kind: "go", page: page + 1 })}>
-        {finish ? "Finish" : "Next"}
-      </button>
+      {finish ? finishControls : <button type="button" disabled={busy || !question}
+        onClick={() => void act({ kind: "go", page: page + 1 })}>Next</button>}
     </nav>
   );
   if (!question) {
@@ -388,7 +391,7 @@ function TopicQuiz({ app, quiz, attemptId, saved, viewButton }: TopicQuizProps &
         <h2>{quiz.topic}</h2>
         {question.category && <p className="question-category">{question.category}</p>}
       </header>
-      {timerControls}
+      {timerDisplay}
       <QuestionForm
         key={question.id}
         question={question}

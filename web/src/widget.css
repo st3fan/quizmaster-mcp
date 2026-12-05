@@ -372,3 +372,8 @@ button:disabled {
 .exam-clock {
   font-variant-numeric: tabular-nums;
 }
+
+.exam-finish-controls {
+  display: inline-flex;
+  gap: inherit;
+}
