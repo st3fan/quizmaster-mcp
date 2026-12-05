@@ -54,7 +54,7 @@ ChatGPT creates the questions and answer key. Quizmaster asks ChatGPT to write a
 
 On hosts that support fullscreen, use the round icon in the upper-right corner to center the quiz in the available space. Select it again to return to the conversation.
 
-Back and Next move between questions. Only submitting records an answer. You can revisit a skipped question and answer it until you select Finish on the last question. Each skipped question earns zero points and is marked as skipped in review. Reloading restores the saved page.
+With feedback at the end, **Submit answer** saves your choice and opens the next question. Use **Back** and **Next** to revisit questions you have reached. On the last question, submit your answer and select **Finish** when ready. With immediate feedback, Back and Next also let you skip questions and return to answer them before finishing. Each skipped question earns zero points and is marked as skipped in review. Reloading restores the saved page.
 
 Unfinished quizzes expire after 28 days of inactivity. Submitting an answer or changing question pages restarts that window. Reloading the widget or polling for updates does not. Completed topic quizzes survive container rebuilds on the MongoDB volume and expire after 30 days by default. Set `HISTORY_RETENTION_DAYS` to change the retention of newly completed quizzes.
 
