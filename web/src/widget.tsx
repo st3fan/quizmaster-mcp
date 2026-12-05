@@ -5,7 +5,7 @@ import {
   type McpUiDisplayMode,
   type McpUiHostContext,
 } from "@modelcontextprotocol/ext-apps";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import {
   feedbackSchema,
@@ -170,10 +170,48 @@ function formatScore(value: number, threshold?: number) {
   return String(value);
 }
 
+function ExamClock({ timer }: { timer: NonNullable<QuizPage["timer"]> }) {
+  const [remaining, setRemaining] = useState(timer.remainingMs);
+  useEffect(() => {
+    setRemaining(timer.remainingMs);
+    if (timer.paused) return;
+    const deadline = Date.now() + timer.remainingMs;
+    const interval = window.setInterval(() => setRemaining(Math.max(0, deadline - Date.now())), 250);
+    return () => window.clearInterval(interval);
+  }, [timer]);
+  const seconds = Math.ceil(remaining / 1000);
+  return <span role="timer" className="exam-clock">Time remaining {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}</span>;
+}
+
 function TopicQuiz({ app, quiz, attemptId, saved, viewButton }: TopicQuizProps & { saved: QuizPage }) {
   const [state, setState] = useState(saved);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const requestVersion = useRef(0);
+  const timer = state.timer;
+  const retakeNumber = state.retake?.number ?? 0;
+  useEffect(() => {
+    if (!timer || busy) return;
+    // Read-only synchronization catches expiry and changes from another open widget.
+    let active = true;
+    const version = requestVersion.current;
+    let timeout: number;
+    async function refresh() {
+      try {
+        const result = await app.callServerTool({ name: "quiz_page", arguments: { attemptId, retakeNumber } });
+        if (!active || version !== requestVersion.current) return;
+        if (result.isError) throw new Error(result.content.find(item => item.type === "text")?.text);
+        setState(quizPageSchema.parse(result.structuredContent));
+        setError("");
+      } catch (error) {
+        if (!active || version !== requestVersion.current) return;
+        setError(error instanceof Error ? error.message : "Couldn’t refresh the timer.");
+        timeout = window.setTimeout(refresh, 3000);
+      }
+    }
+    timeout = window.setTimeout(refresh, timer.paused ? 5000 : Math.min(5000, timer.remainingMs));
+    return () => { active = false; window.clearTimeout(timeout); };
+  }, [app, attemptId, retakeNumber, timer, busy]);
   const [initialFeedback, setInitialFeedback] = useState(saved.feedbackMode);
   const [useScoring, setUseScoring] = useState(!!saved.intro?.scoring);
   const feedbackAtEnd = state.feedbackMode === "end";
@@ -199,10 +237,11 @@ function TopicQuiz({ app, quiz, attemptId, saved, viewButton }: TopicQuizProps &
   }, [app, correct, quiz.topic, quiz.questionCount, resultId]);
 
   async function act(action: PageAction) {
+    requestVersion.current++;
     setBusy(true);
     setError("");
     try {
-      const response = await app.callServerTool({ name: "quiz_page", arguments: { attemptId, action, retakeNumber: state.retake?.number ?? 0 } });
+      const response = await app.callServerTool({ name: "quiz_page", arguments: { attemptId, action, retakeNumber } });
       if (response.isError) throw new Error(response.content.find(item => item.type === "text")?.text);
       const next = quizPageSchema.parse(response.structuredContent);
       setState(next);
@@ -227,7 +266,7 @@ function TopicQuiz({ app, quiz, attemptId, saved, viewButton }: TopicQuizProps &
     return (
       <>
         <header className="quiz-heading score-heading"><h2>{quiz.topic}</h2>{viewButton}</header>
-        <p className="intro-count">{quiz.questionCount} {quiz.questionCount === 1 ? "question" : "questions"} · Untimed</p>
+        <p className="intro-count">{quiz.questionCount} {quiz.questionCount === 1 ? "question" : "questions"} · {state.intro.durationMinutes ? `${state.intro.durationMinutes} min` : "Untimed"}</p>
         <dl className="quiz-facts">
           <div><dt>Question types</dt><dd>{format}</dd></div>
           <div><dt>Answer explanations</dt><dd>{explanations}</dd></div>
@@ -261,9 +300,23 @@ function TopicQuiz({ app, quiz, attemptId, saved, viewButton }: TopicQuizProps &
       </>
     );
   }
+  const timerControls = timer && <div className="exam-timer">
+    <ExamClock timer={timer} />
+    <button type="button" disabled={busy} onClick={() => void act({
+      kind: timer.paused ? "resume" : "pause", revision: timer.revision,
+    })}>{timer.paused ? "Resume" : "Pause"}</button>
+  </div>;
+  if (timer?.paused) return <>
+    <header className="quiz-heading score-heading"><h2>{quiz.topic}</h2>{viewButton}</header>
+    <p role="status">Quiz paused</p>
+    {timerControls}
+    {error && <p role="alert">{error}</p>}
+  </>;
   const finish = !state.completed && page === quiz.questionCount;
   const navigation = (
     <nav className="quiz-navigation" aria-label="Quiz pages">
+      {timer && !finish && <button type="button" disabled={busy}
+        onClick={() => void act({ kind: "finish" })}>Finish</button>}
       <button type="button" disabled={busy || page === 1}
         onClick={() => void act({ kind: "go", page: page - 1 })}>Back</button>
       <button type="button" disabled={busy || !question}
@@ -282,6 +335,7 @@ function TopicQuiz({ app, quiz, attemptId, saved, viewButton }: TopicQuizProps &
         <header className="quiz-heading score-heading"><h2>{quiz.topic}</h2>{viewButton}</header>
         <section className="quiz-score" aria-live="polite">
           <h2>Final score</h2>
+          {state.timedOut && <p>Time’s up</p>}
           <p>{tally?.correct} out of {quiz.questionCount} ({formatScore(details?.rawPercent ?? 100 * (tally?.correct ?? 0) / quiz.questionCount, details?.weightedPercent === undefined ? mark?.percent : undefined)}%)</p>
           {details?.weightedPercent !== undefined && <p>{practice ? "Custom domain-weighted score" : "Domain-weighted score"}: {formatScore(details.weightedPercent, mark?.percent)}%</p>}
           {mark && percent !== undefined && <>
@@ -334,6 +388,7 @@ function TopicQuiz({ app, quiz, attemptId, saved, viewButton }: TopicQuizProps &
         <h2>{quiz.topic}</h2>
         {question.category && <p className="question-category">{question.category}</p>}
       </header>
+      {timerControls}
       <QuestionForm
         key={question.id}
         question={question}

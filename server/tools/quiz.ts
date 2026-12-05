@@ -57,7 +57,7 @@ export function registerQuizTools(server: McpServer, widgetUri: string, history?
   if (history) {
     registerAppTool(server, "quiz_page", {
       title: "Navigate or answer a quiz",
-      description: "Read the quiz introduction, start with the chosen feedback mode, restore progress, navigate to a page, submit a choice, finish the quiz, or start a retake.",
+      description: "Read the quiz introduction, start with the chosen feedback mode, restore progress, pause or resume the countdown, navigate to a page, submit a choice, finish the quiz, or start a retake.",
       inputSchema: quizAttemptMetaSchema.extend({ action: pageActionSchema.optional(), retakeNumber: z.int().nonnegative().optional() }),
       outputSchema: quizPageSchema,
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
@@ -105,6 +105,7 @@ export function registerQuizTools(server: McpServer, widgetUri: string, history?
       "Create the entire interactive quiz in one call with original questions and answer keys. Include a reason per choice by default unless the learner asks to skip explanations.",
       "For practice exams, identify the exam/version from the conversation. Before calling, consult the supplied syllabus or current official guide using available search tools. Follow the server’s exam authoring instructions and cite the source in chat. If the format is unknown, describe the approximation.",
       "Only supply scoring for a sourced grade formula applicable to this quiz or an explicit practice rule. Use scoringNote for scaled exams or partial domain coverage. Never treat exam blueprint proportions as grade weights.",
+      "For a timed quiz set durationMinutes. Timing is independent of feedback mode.",
       "Match the learner’s requested length, topics, domain counts, and feedback mode. Otherwise use the published length and domain weights for a full exam, within the question limit. Use consistent category names and match supported single- and multiple-answer formats. Use end feedback for exam simulations and immediate feedback for ordinary quizzes.",
     ].join(" "),
     inputSchema: createQuizSchema,
@@ -112,6 +113,7 @@ export function registerQuizTools(server: McpServer, widgetUri: string, history?
     annotations: { ...attemptAnnotations, idempotentHint: false },
     _meta: { ui: { resourceUri: widgetUri } },
   }, async (input) => {
+    if (input.durationMinutes && !history) throw new Error("Timed quizzes require persistent storage.");
     const created = history ? await history.create(input) : attempts.create(input);
     const { attemptId, start } = created;
     return {

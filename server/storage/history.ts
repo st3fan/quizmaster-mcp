@@ -5,6 +5,11 @@ import { attemptLimit, buildAttempt, gradeAnswer, inactivityWindowMs, multipleCh
 import type { CreateQuizInput, PageAction, QuizAnswerInput, QuizPage } from "../schemas/quiz.js";
 
 interface StoredAttempt extends Attempt {
+  durationMinutes?: number;
+  deadline?: Date;
+  pausedRemainingMs?: number;
+  timerRevision?: number;
+  timedOut?: boolean;
   awaitingStart?: true;
   page?: number;
   _id: string;
@@ -19,7 +24,7 @@ interface StoredAttempt extends Attempt {
   purgeAt: Date;
 }
 
-function quizIntro({ questions, scoring, scoringNote }: Attempt) {
+function quizIntro({ questions, scoring, scoringNote, durationMinutes }: Attempt & { durationMinutes?: number }) {
   const domains = new Map<string, number>();
   if (questions.some(({ question }) => question.category)) {
     for (const { question } of questions) {
@@ -28,6 +33,7 @@ function quizIntro({ questions, scoring, scoringNote }: Attempt) {
     }
   }
   return {
+    ...(durationMinutes && { durationMinutes }),
     ...(scoring && { scoring }), ...(scoringNote && { scoringNote }),
     domains: Array.from(domains, ([name, count]) => ({ name, count })),
     multipleAnswerCount: questions.filter(({ question }) => question.selectionCount).length,
@@ -40,9 +46,18 @@ function renderPage(record: StoredAttempt, page: number): QuizPage {
   const answer = record.answers.find(answer => answer.questionId === item?.question.id);
   const reveal = !!record.completedAt || record.feedbackMode === "immediate";
   const correct = record.answers.filter(answer => answer.review.correct).length;
-  return {
+  const base = {
     ...(record.retakeNumber && { retake: { number: record.retakeNumber, resultId: record.resultId } }),
     page, feedbackMode: record.feedbackMode, completed: !!record.completedAt, answered: record.answers.length,
+  };
+  const revision = record.timerRevision ?? 0;
+  if (record.pausedRemainingMs !== undefined) {
+    return { ...base, timer: { paused: true, remainingMs: record.pausedRemainingMs, revision } };
+  }
+  return {
+    ...base,
+    ...(record.deadline && { timer: { paused: false, remainingMs: Math.max(0, record.deadline.getTime() - Date.now()), revision } }),
+    ...(record.timedOut && { timedOut: true }),
     ...(page > record.questions.length && record.completedAt && finalScore(record)),
     question: item?.question, choiceId: answer?.choiceId, choiceIds: answer?.choiceIds,
     ...(reveal && { tally: { correct, wrong: record.answers.length - correct } }),
@@ -57,9 +72,9 @@ function renderPage(record: StoredAttempt, page: number): QuizPage {
   };
 }
 
-function activeDeadline(now: Date) {
+function activeDeadline(now: Date, minimumPurgeTime = 0) {
   const expiresAt = now.getTime() + inactivityWindowMs;
-  return { expiresAt, purgeAt: new Date(expiresAt) };
+  return { expiresAt, purgeAt: new Date(Math.max(expiresAt, minimumPurgeTime)) };
 }
 
 export class History {
@@ -72,6 +87,7 @@ export class History {
     await records.createIndex({ resultId: 1 }, { unique: true });
     await records.createIndex({ activeSlot: 1 }, { unique: true, sparse: true });
     await records.createIndex({ rootAttemptId: 1, retakeNumber: -1 }, { unique: true, partialFilterExpression: { rootAttemptId: { $exists: true } } });
+    await records.createIndex({ deadline: 1 }, { sparse: true });
     // Upgrade still-open attempts written with the original fixed deadline.
     await records.updateMany({
       activeSlot: { $exists: true }, purgeAt: { $gt: new Date() },
@@ -85,7 +101,7 @@ export class History {
 
   async create(input: CreateQuizInput) {
     const now = Date.now();
-    const attempt = buildAttempt(input, now);
+    const attempt = { ...buildAttempt(input, now), ...(input.durationMinutes && { durationMinutes: input.durationMinutes }) };
     const attemptId = randomUUID();
     const resultId = randomUUID();
     await this.insertActive({
@@ -94,6 +110,16 @@ export class History {
     });
     return { attemptId, resultId, start: { topic: input.topic, questionCount: attempt.questions.length,
       feedbackMode: attempt.feedbackMode, intro: quizIntro(attempt) } };
+  }
+
+  async finishExpiredTimers(filter: Filter<StoredAttempt> = {}) {
+    await this.records.updateMany({ ...filter, deadline: { $lte: new Date() } }, [
+      { $set: {
+        completedAt: "$deadline", timedOut: true, page: { $add: [{ $size: "$questions" }, 1] },
+        purgeAt: { $add: ["$deadline", this.retentionDays * 86400000] },
+      } },
+      { $unset: ["deadline", "activeSlot"] },
+    ]);
   }
 
   private async insertActive(record: StoredAttempt) {
@@ -139,15 +165,24 @@ export class History {
     }
   }
 
+  private runningLifetime(now: Date, durationMinutes?: number) {
+    return activeDeadline(now, durationMinutes
+      ? now.getTime() + durationMinutes * 60000 + this.retentionDays * 86400000
+      : 0);
+  }
+
   private async startRetake(rootAttemptId: string, source: StoredAttempt, now: Date) {
     if (!source.completedAt) throw new Error("Finish the quiz before trying again.");
     const retakeNumber = (source.retakeNumber ?? 0) + 1;
     await this.insertActive({
       _id: randomUUID(), resultId: randomUUID(), rootAttemptId, retakeNumber,
+      ...(source.durationMinutes && {
+        durationMinutes: source.durationMinutes, deadline: new Date(now.getTime() + source.durationMinutes * 60000),
+      }),
       topic: source.topic, questions: source.questions, feedbackMode: source.feedbackMode,
       ...(source.scoring && { scoring: source.scoring, useScoring: source.useScoring }),
       ...(source.scoringNote && { scoringNote: source.scoringNote }),
-      answers: [], page: 1, createdAt: now, ...activeDeadline(now),
+      answers: [], page: 1, createdAt: now, ...this.runningLifetime(now, source.durationMinutes),
     });
     return this.quizPage(rootAttemptId, undefined, retakeNumber);
   }
@@ -163,13 +198,21 @@ export class History {
       const now = new Date();
       const record = await this.records.findOne({ ...identity, purgeAt: { $gt: now } });
       if (!record) throw new Error("This quiz has expired or is unavailable. Start a new quiz.");
+      if (record.deadline && record.deadline.getTime() <= Date.now()) {
+        await this.finishExpiredTimers({ _id: record._id });
+        // An action received at expiry must not alter the final review page.
+        action = undefined;
+        continue;
+      }
       const attemptId = record._id;
       if (action?.kind === "retake") return this.startRetake(rootAttemptId, record, now);
       if (record.awaitingStart) {
         if (!action) return { page: 0, answered: 0, completed: false, feedbackMode: record.feedbackMode, intro: quizIntro(record) };
         if (action.kind !== "start") throw new Error("Start the quiz before continuing.");
         await this.records.updateOne({ _id: attemptId, awaitingStart: true, purgeAt: { $gt: now } }, {
-          $unset: { awaitingStart: "" }, $set: { feedbackMode: action.feedbackMode, useScoring: !!record.scoring && (action.useScoring ?? true) }, $max: activeDeadline(now),
+          $unset: { awaitingStart: "" }, $set: {
+            ...(record.durationMinutes && { page: 1, deadline: new Date(now.getTime() + record.durationMinutes * 60000) }),
+            feedbackMode: action.feedbackMode, useScoring: !!record.scoring && (action.useScoring ?? true) }, $max: this.runningLifetime(now, record.durationMinutes),
         });
         // Return the committed state, including when another widget won the start race.
         continue;
@@ -180,16 +223,44 @@ export class History {
         _id: attemptId, purgeAt: { $gt: now }, page: record.page ?? { $exists: false },
         [`answers.${record.answers.length}`]: { $exists: false },
         completedAt: record.completedAt ?? { $exists: false },
+        ...(record.durationMinutes && {
+          timerRevision: record.timerRevision ?? { $exists: false },
+          ...(record.deadline && { deadline: record.deadline, $expr: { $gt: ["$deadline", "$$NOW"] } }),
+        }),
       };
+      if (action?.kind === "pause" || action?.kind === "resume") {
+        if (!record.durationMinutes) throw new Error("This quiz is untimed.");
+        const revision = record.timerRevision ?? 0;
+        if (!record.completedAt && revision === action.revision) {
+          const pause = action.kind === "pause";
+          if ((pause && record.deadline) || (!pause && record.pausedRemainingMs !== undefined)) {
+            const updated = await this.records.updateOne(filter, [
+              { $set: {
+                ...(pause ? { pausedRemainingMs: { $subtract: ["$deadline", "$$NOW"] } }
+                  : { deadline: { $add: ["$$NOW", "$pausedRemainingMs"] } }),
+                timerRevision: revision + 1, ...activeDeadline(now),
+                ...(!pause && { purgeAt: { $max: [new Date(now.getTime() + inactivityWindowMs),
+                  { $add: ["$$NOW", "$pausedRemainingMs", this.retentionDays * 86400000] }] } }),
+              } },
+              { $unset: pause ? "deadline" : "pausedRemainingMs" },
+            ]);
+            if (!updated.matchedCount) continue;
+          }
+        }
+        action = undefined;
+        continue;
+      }
+      if (record.pausedRemainingMs !== undefined) return renderPage(record, page);
+      if (record.timedOut && action?.kind === "submit") return renderPage(record, page);
       let target = page;
       if (action?.kind === "go") {
         target = action.page;
         if (target > (record.completedAt ? scorePage : scorePage - 1)) throw new Error("Page unavailable.");
       } else if (action?.kind === "finish" && !record.completedAt) {
-        if (page !== scorePage - 1) throw new Error("Finish from the last question.");
+        if (!record.deadline && page !== scorePage - 1) throw new Error("Finish from the last question.");
         const updated = await this.records.updateOne(filter, {
           $set: { page: scorePage, completedAt: now, purgeAt: new Date(now.getTime() + this.retentionDays * 86400000) },
-          $unset: { activeSlot: "" },
+          $unset: { activeSlot: "", deadline: "" },
         });
         if (!updated.matchedCount) continue;
         return this.quizPage(rootAttemptId, undefined, retakeNumber ?? 0);
@@ -214,9 +285,11 @@ export class History {
   }
 
   async resume(attemptId: string) {
+    await this.finishExpiredTimers({ _id: attemptId });
     const record = await this.records.findOne({ _id: attemptId, purgeAt: { $gt: new Date() } });
     if (!record) return null;
     if (record.awaitingStart) return { intro: quizIntro(record) };
+    if (record.pausedRemainingMs !== undefined) throw new Error("Quiz paused. Resume in the widget.");
     const last = record.answers.at(-1)?.result;
     const number = Math.min(record.page ?? record.answers.length + 1, record.questions.length);
     const correct = record.answers.filter(answer => answer.review.correct).length;
@@ -233,6 +306,7 @@ export class History {
   }
 
   async results(resultIds: string[], topic?: string) {
+    await this.finishExpiredTimers({ resultId: { $in: resultIds } });
     const filter: Filter<StoredAttempt> = { resultId: { $in: resultIds }, completedAt: { $exists: true }, purgeAt: { $gt: new Date() } };
     if (topic) filter.topic = { $regex: topic.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), $options: "i" };
     const records = await this.records.find(filter).sort({ completedAt: -1, _id: 1 })
